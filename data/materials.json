@@ -26,6 +26,15 @@
       "kind": "file",
       "url": "materials/1795278447335-8-3.pdf",
       "links": []
+    },
+    {
+      "id": "p-87ab7a6b34",
+      "title": "Вводное занятие по арт-дизайну",
+      "date": "2026-11-28",
+      "note": "",
+      "kind": "file",
+      "url": "materials/1796196170910-1.pdf",
+      "links": []
     }
   ],
   "recordings": [
@@ -81,7 +90,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1795869265187",
       "links": [],
-      "presentation": "",
+      "presentation": "p-87ab7a6b34",
       "lessonId": "ev-2026-11-28-2000"
     }
   ],
