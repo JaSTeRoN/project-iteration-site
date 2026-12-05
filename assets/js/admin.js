@@ -2,12 +2,14 @@ import { clearSession, createApi, readSession, signIn, writeSession } from "./ad
 import { mountSchedule } from "./editors/schedule.js"
 import { mountProjects } from "./editors/projects.js"
 import { mountMaterials } from "./editors/materials.js"
+import { mountArticles } from "./editors/articles.js"
 import { mountAccess } from "./editors/access.js"
 
 const editors = {
   schedule: mountSchedule,
   projects: mountProjects,
   materials: mountMaterials,
+  articles: mountArticles,
   access: mountAccess,
 }
 
@@ -100,6 +102,8 @@ function fileLabel(path) {
   if (path === "data/projects.json") return "projects"
   if (path === "data/materials.json") return "materials"
   if (path === "data/access.json") return "access"
+  if (path === "data/articles.json") return "articles"
+  if (path.startsWith("materials/articles/")) return "articles"
   if (path.startsWith("materials/")) return "materials"
   return path
 }
@@ -109,6 +113,7 @@ function fileLabelRu(path) {
     schedule: "расписание",
     projects: "проекты",
     materials: "материалы",
+    articles: "статьи",
     access: "доступ",
   }
   return labels[fileLabel(path)] || path

@@ -6,6 +6,7 @@ import {
   recordingsFor,
   safeHref,
 } from "./materials-data.js"
+import { formatArticleDate, normalizeArticles } from "./articles/model.js"
 import { applyGates } from "./access.js"
 
 const host = document.querySelector("[data-materials-section]")
@@ -162,6 +163,47 @@ function highlightHashTarget() {
 
 window.addEventListener("hashchange", highlightHashTarget)
 
+function publishedArticleCard(article) {
+  const card = document.createElement("a")
+  card.className = "card material-card article-card"
+  card.href = `${root}article.html?slug=${encodeURIComponent(article.slug)}`
+
+  const date = formatArticleDate(article.date)
+  if (date) {
+    const meta = document.createElement("p")
+    meta.className = "card-meta"
+    meta.textContent = date
+    card.append(meta)
+  }
+
+  const title = document.createElement("h2")
+  title.textContent = article.title
+  card.append(title)
+
+  if (article.summary) {
+    const summary = document.createElement("p")
+    summary.textContent = article.summary
+    card.append(summary)
+  }
+
+  const link = document.createElement("span")
+  link.className = "card-link"
+  link.textContent = "Читать статью"
+  card.append(link)
+  return card
+}
+
+async function publishedArticles() {
+  if (sectionKey !== "articles") return []
+  try {
+    const response = await fetch(`${root}data/articles.json`, { cache: "no-cache" })
+    if (!response.ok) return []
+    return normalizeArticles(await response.json()).filter((article) => article.status === "published")
+  } catch {
+    return []
+  }
+}
+
 async function load() {
   if (!section || !host) return
   try {
@@ -169,7 +211,8 @@ async function load() {
     if (!response.ok) throw new Error(String(response.status))
     const all = normalizeMaterials(await response.json())
     const items = all[section.key]
-    if (items.length === 0) {
+    const articles = await publishedArticles()
+    if (items.length === 0 && articles.length === 0) {
       const empty = document.createElement("p")
       empty.className = "materials-empty"
       empty.textContent = section.empty
@@ -178,6 +221,7 @@ async function load() {
     }
     const grid = document.createElement("div")
     grid.className = "app-grid materials-grid"
+    for (const article of articles) grid.append(publishedArticleCard(article))
     for (const item of items) grid.append(materialCard(item, all))
     host.append(grid)
     await applyGates("[data-gate]")

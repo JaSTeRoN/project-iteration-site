@@ -115,6 +115,255 @@
   min-width: 0;
 }
 
+.articles-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.articles-toolbar h2 {
+  margin: 0;
+  color: #173a2a;
+  font-family: Literata, Georgia, serif;
+  font-size: 1.35rem;
+}
+
+.articles-toolbar > .primary,
+.article-editor-actions .primary {
+  border-color: #1d8a51;
+  background: #1d8a51;
+  color: #fff;
+}
+
+.article-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.article-editor-actions button {
+  min-height: 36px;
+  padding: 5px 9px;
+  font-size: 0.74rem;
+}
+
+.articles-admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.article-admin-card {
+  padding: 12px 14px;
+  border: 1px solid #e1e8f0;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.article-admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.article-admin-head h3 {
+  margin: 0;
+  color: #1c2f46;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.article-status {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e7eef6;
+  color: #1d5fae;
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.article-status.published {
+  background: #e5f6ec;
+  color: #146b3a;
+}
+
+.article-admin-meta {
+  margin: 5px 0 0;
+  color: #667b90;
+  font-size: 0.72rem;
+}
+
+.article-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.article-admin-actions button {
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 0.7rem;
+}
+
+.article-meta-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 9px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e1e8f0;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.article-meta-fields .article-field:nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.article-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #334d68;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.article-field input,
+.article-field textarea,
+.article-field select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.article-field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.article-editor-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.article-editor-block {
+  border: 1px solid #dfe8f1;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.article-editor-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #e1e8f0;
+  color: #1d5fae;
+  font-size: 0.76rem;
+}
+
+.article-editor-block-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.article-editor-block-controls button {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+}
+
+.article-editor-block-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.article-editor-hint {
+  margin: 0;
+  color: #6b7f95;
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.article-add-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.article-add-block select {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.article-editor-status {
+  margin: 12px 0 0;
+  color: #6b7f95;
+  font-size: 0.72rem;
+}
+
+.article-preview-dialog {
+  width: min(920px, calc(100vw - 28px));
+  max-height: calc(100vh - 28px);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: #182b40;
+}
+
+.article-preview-dialog::backdrop {
+  background: rgba(7, 17, 28, 0.62);
+}
+
+.article-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e1e8f0;
+}
+
+.article-preview-bar button {
+  min-height: 32px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+}
+
+.article-preview-body {
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+  padding: 22px 28px 30px;
+}
+
+@media (max-width: 700px) {
+  .article-meta-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .article-meta-fields .article-field:nth-child(4) {
+    grid-column: auto;
+  }
+
+  .article-preview-body {
+    padding: 16px;
+  }
+}
+
 .editor-note {
   margin: 0;
   color: #5d6f84;

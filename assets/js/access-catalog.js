@@ -1,6 +1,6 @@
 import { SECTIONS } from "./materials-data.js"
 
-const APP_PAGE = { value: "apps.html", label: "Страница приложений" }
+const APP_PAGE = { value: "apps.html", label: "Страница приложений", href: "apps.html" }
 const APPS_URL = new URL("../../apps.html", import.meta.url)
 const MATERIALS_URL = new URL("../../data/materials.json", import.meta.url)
 
@@ -23,7 +23,7 @@ function appGroupsFromDocument(document) {
     const theme = cleanTitle(themeNode?.textContent || tag, "Приложения")
     const label = theme.startsWith("Приложения") ? theme : `Приложения · ${theme}`
     if (!groups.has(label)) groups.set(label, [])
-    groups.get(label).push({ value: target, label: title })
+    groups.get(label).push({ value: target, label: title, href: target })
   }
   return [...groups.entries()].map(([label, items]) => ({ label, items }))
 }
@@ -52,6 +52,7 @@ async function loadMaterialGroups() {
             .map((item) => ({
               value: `material:${item.id}`,
               label: cleanTitle(item.title, "Материал без названия"),
+              href: `materials/${section.key}.html#material-${item.id}`,
             }))
         : []
       if (items.length > 0) groups.push({ label: `Материалы · ${section.title}`, items })
