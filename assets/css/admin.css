@@ -260,12 +260,29 @@
 }
 
 .material-item-body {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 10px 12px 12px;
   border: 0;
   border-top: 1px solid #e1e8f0;
   border-radius: 0;
   background: #fff;
+}
+
+.material-item-body .event-edit-row,
+.material-item-body .field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.material-item-body .event-edit-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.material-item-body .event-hint {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 900px) {
