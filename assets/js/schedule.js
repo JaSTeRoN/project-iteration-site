@@ -1,5 +1,6 @@
 import {
   KINDS,
+  KIND_BADGES,
   dayTitle,
   eventLink,
   formatDate,
@@ -59,7 +60,10 @@ function eventCard(event, zone, columnDate) {
   }
   const format = document.createElement("span")
   format.className = "lesson-format"
-  format.textContent = KINDS[kindValue] || "Занятие"
+  const kindLabel = KINDS[kindValue] || "Занятие"
+  format.textContent = KIND_BADGES[kindValue] || kindLabel
+  format.title = kindLabel
+  format.setAttribute("aria-label", kindLabel)
   meta.append(format)
   head.append(time, meta)
   card.append(head)

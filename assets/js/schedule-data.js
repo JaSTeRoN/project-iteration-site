@@ -6,6 +6,14 @@ export const KINDS = {
   stream: "Стрим очного занятия",
 }
 
+export const KIND_BADGES = {
+  offline: "Очно",
+  "possible-offline": "Возможно очно",
+  remote: "Дистанционно",
+  maybe: "Возможно дистанционно",
+  stream: "Стрим",
+}
+
 const formatters = new Map()
 
 function zoneFormatter(timeZone) {
