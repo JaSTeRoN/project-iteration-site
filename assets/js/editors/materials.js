@@ -1,4 +1,4 @@
-import { ALLOWED_FILE_EXTENSIONS, SECTIONS, fileError, newId, safeHref } from "../materials-data.js"
+import { ALLOWED_FILE_EXTENSIONS, SECTIONS, fileError, formatMaterialDate, newId, safeHref } from "../materials-data.js"
 
 const FILE = "data/materials.json"
 const MAX_FILE = 20 * 1024 * 1024
@@ -39,6 +39,16 @@ export async function mountMaterials(host, api) {
   host.innerHTML = `
     <section class="editor-card">
       <p class="editor-note">Материалы делятся на презентации, записи занятий, статьи и книги. У записи можно выбрать занятие в расписании и презентацию, по которой оно проходило, а к любому материалу — добавить дополнительные ссылки. Файлы до 20 МБ загружаются в папку <code>materials/</code>; принимаются PDF, PPTX, DOC, DOCX, ZIP и изображения.</p>
+      <div class="materials-header">
+        <div class="materials-tabs" data-tabs role="tablist" aria-label="Типы материалов"></div>
+        <div class="materials-toolbar">
+          <div class="materials-toolbar-actions">
+            <button type="button" class="quiet" data-expand-all>Развернуть все</button>
+            <button type="button" class="quiet" data-collapse-all>Свернуть все</button>
+            <button type="button" data-add>Добавить</button>
+          </div>
+        </div>
+      </div>
       <div data-sections></div>
       <div class="week-tools">
         <button type="button" data-save>Сохранить раздел</button>
@@ -49,12 +59,18 @@ export async function mountMaterials(host, api) {
 
   const statusNode = host.querySelector("[data-status]")
   const sectionsHost = host.querySelector("[data-sections]")
+  const tabsHost = host.querySelector("[data-tabs]")
+  const addButton = host.querySelector("[data-add]")
+  const expandAllButton = host.querySelector("[data-expand-all]")
+  const collapseAllButton = host.querySelector("[data-collapse-all]")
   const saveButton = host.querySelector("[data-save]")
 
   let data = { presentations: [], recordings: [], articles: [], books: [] }
   let sha = ""
   let lessons = []
   let baseline = ""
+  let activeSection = SECTIONS[0]?.key || "presentations"
+  const openItems = new Set()
 
   function setStatus(text, kind) {
     statusNode.textContent = text
@@ -133,8 +149,35 @@ export async function mountMaterials(host, api) {
   }
 
   function materialEditor(material, section) {
+    const item = document.createElement("details")
+    item.className = "material-item"
+    item.id = `material-edit-${material.id}`
+    item.open = openItems.has(material.id)
+
+    const summary = document.createElement("summary")
+    summary.className = "material-item-summary"
+    const summaryTitle = document.createElement("span")
+    summaryTitle.className = "material-item-title"
+    const summaryMeta = document.createElement("span")
+    summaryMeta.className = "material-item-meta"
+    summary.append(summaryTitle, summaryMeta)
+
+    const updateSummary = () => {
+      const title = String(material.title || "").trim()
+      summaryTitle.textContent = title || "Без названия"
+      summaryTitle.classList.toggle("is-empty", !title)
+      const date = formatMaterialDate(material.date)
+      const kind = material.pendingFile
+        ? "Файл к загрузке"
+        : material.kind === "file"
+          ? "Файл"
+          : "Ссылка"
+      summaryMeta.textContent = `${date || "Без даты"} · ${kind}`
+    }
+    updateSummary()
+
     const card = document.createElement("div")
-    card.className = "event-edit"
+    card.className = "event-edit material-item-body"
 
     const rowOne = document.createElement("div")
     rowOne.className = "event-edit-row"
@@ -230,6 +273,7 @@ export async function mountMaterials(host, api) {
     remove.addEventListener("click", () => {
       const index = data[section.key].indexOf(material)
       if (index >= 0) data[section.key].splice(index, 1)
+      openItems.delete(material.id)
       if (section.key === "presentations") {
         for (const recording of data.recordings) {
           if (recording.presentation === material.id) recording.presentation = ""
@@ -245,11 +289,18 @@ export async function mountMaterials(host, api) {
       material.kind = kind.value
       url.hidden = kind.value === "file"
       file.hidden = kind.value !== "file"
+      updateSummary()
     })
     url.addEventListener("input", () => { material.url = url.value })
     note.addEventListener("input", () => { material.note = note.value })
-    title.addEventListener("input", () => { material.title = title.value })
-    date.addEventListener("input", () => { material.date = date.value })
+    title.addEventListener("input", () => {
+      material.title = title.value
+      updateSummary()
+    })
+    date.addEventListener("input", () => {
+      material.date = date.value
+      updateSummary()
+    })
     file.addEventListener("change", () => {
       const selected = file.files && file.files[0]
       if (!selected) return
@@ -266,6 +317,7 @@ export async function mountMaterials(host, api) {
       }
       material.pendingFile = selected
       current.textContent = `К загрузке: ${selected.name}`
+      updateSummary()
       setStatus("Файл будет загружен при сохранении.", "")
     })
 
@@ -273,52 +325,92 @@ export async function mountMaterials(host, api) {
     if (presentationRow) card.append(presentationRow)
     if (lessonRow) card.append(lessonRow)
     card.append(linksEditor(material), footer)
-    return card
+    item.append(summary, card)
+    item.addEventListener("toggle", () => {
+      if (item.open) openItems.add(material.id)
+      else openItems.delete(material.id)
+    })
+    return item
+  }
+
+  function currentSection() {
+    return SECTIONS.find((section) => section.key === activeSection) || SECTIONS[0]
+  }
+
+  function renderTabs() {
+    tabsHost.replaceChildren(
+      ...SECTIONS.map((section) => {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "materials-tab"
+        button.dataset.section = section.key
+        button.setAttribute("role", "tab")
+        button.setAttribute("aria-selected", String(section.key === activeSection))
+        button.textContent = `${section.title} · ${data[section.key].length}`
+        return button
+      }),
+    )
   }
 
   function sectionBlock(section) {
     const wrap = document.createElement("section")
     wrap.className = "materials-edit"
-    const head = document.createElement("div")
-    head.className = "materials-edit-head"
-    const heading = document.createElement("h2")
-    heading.textContent = section.title
-    const add = document.createElement("button")
-    add.type = "button"
-    add.className = "quiet"
-    add.textContent = "Добавить"
-    add.addEventListener("click", () => {
-      const item = {
-        id: newId(ID_PREFIX[section.key] || "m"),
-        title: "",
-        date: "",
-        note: "",
-        kind: "link",
-        url: "",
-        links: [],
-      }
-      if (section.key === "recordings") {
-        item.presentation = ""
-        item.lessonId = ""
-      }
-      data[section.key].push(item)
-      render()
-    })
-    head.append(heading, add)
     const list = document.createElement("div")
     data[section.key].forEach((material) => list.append(materialEditor(material, section)))
     if (!data[section.key].length) {
       const empty = document.createElement("p")
       empty.className = "day-empty"
-      empty.textContent = "Пока пусто."
+      empty.textContent = "Пока пусто. Нажмите «Добавить»."
       list.append(empty)
     }
-    wrap.append(head, list)
+    wrap.append(list)
     return wrap
   }
 
   function render() {
-    sectionsHost.replaceChildren(...SECTIONS.map(sectionBlock))
+    const section = currentSection()
+    activeSection = section.key
+    renderTabs()
+    expandAllButton.disabled = data[section.key].length === 0
+    collapseAllButton.disabled = data[section.key].length === 0
+    sectionsHost.replaceChildren(sectionBlock(section))
+  }
+
+  function addMaterial() {
+    const section = currentSection()
+    const item = {
+      id: newId(ID_PREFIX[section.key] || "m"),
+      title: "",
+      date: "",
+      note: "",
+      kind: "link",
+      url: "",
+      links: [],
+    }
+    if (section.key === "recordings") {
+      item.presentation = ""
+      item.lessonId = ""
+    }
+    data[section.key].push(item)
+    openItems.add(item.id)
+    render()
+    requestAnimationFrame(() => {
+      const node = document.getElementById(`material-edit-${item.id}`)
+      if (!node) return
+      node.scrollIntoView({ block: "center", behavior: "smooth" })
+      node.querySelector('input[type="text"]')?.focus()
+    })
+  }
+
+  function setAllItems(open) {
+    const section = currentSection()
+    for (const material of data[section.key]) {
+      if (open) openItems.add(material.id)
+      else openItems.delete(material.id)
+    }
+    sectionsHost.querySelectorAll("details.material-item").forEach((item) => {
+      item.open = open
+    })
   }
 
   function cleanMaterial(material, section) {
@@ -383,6 +475,16 @@ export async function mountMaterials(host, api) {
       setStatus(error.message, "bad")
     }
   })
+
+  tabsHost.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-section]")
+    if (!button) return
+    activeSection = button.dataset.section
+    render()
+  })
+  addButton.addEventListener("click", addMaterial)
+  expandAllButton.addEventListener("click", () => setAllItems(true))
+  collapseAllButton.addEventListener("click", () => setAllItems(false))
 
   const loaded = await api.load(FILE)
   data = loaded.data && typeof loaded.data === "object" ? loaded.data : {}
