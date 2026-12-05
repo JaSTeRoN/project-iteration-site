@@ -1,3 +1,33 @@
 {
-  "articles": []
+  "articles": [
+    {
+      "id": "a-4abd2a2a44",
+      "slug": "t",
+      "title": "Тестовая статья",
+      "summary": "Пример статьи.",
+      "date": "2026-12-06",
+      "updatedAt": "2026-12-05T17:36:41.125Z",
+      "status": "draft",
+      "blocks": [
+        {
+          "id": "b-6c8ffb793a",
+          "type": "paragraph",
+          "text": "Привет!"
+        },
+        {
+          "id": "b-8af77a3e14",
+          "type": "heading",
+          "level": 3,
+          "text": "Пример текста."
+        },
+        {
+          "id": "b-20289a10a3",
+          "type": "image",
+          "url": "materials/articles/a-4abd2a2a44/1796492201125-voronoy01.jpg",
+          "alt": "",
+          "caption": ""
+        }
+      ]
+    }
+  ]
 }
