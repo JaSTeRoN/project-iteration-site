@@ -10,8 +10,8 @@ export const KIND_BADGES = {
   offline: "Очно",
   "possible-offline": "Возможно очно",
   remote: "Дистанционно",
-  maybe: "Возможно дистанционно",
-  stream: "Стрим",
+  maybe: "Возможно дистант",
+  stream: "Трансляция",
 }
 
 const formatters = new Map()
