@@ -8,6 +8,7 @@ import {
   formatMaterialDate,
   normalizeLinks,
   normalizeMaterials,
+  normalizeAttachments,
   presentationFor,
   recordingsFor,
   recordingsForLesson,
@@ -47,6 +48,18 @@ test("дополнительные ссылки очищаются от пуст
   assert.deepEqual(links, [
     { title: "Статья", url: "https://example.com/a" },
     { title: "Книга", url: "" },
+  ])
+})
+
+test("прикреплённые файлы сохраняют подпись и адрес", () => {
+  const attachments = normalizeAttachments([
+    { title: "Конспект", url: "materials/notes.pdf" },
+    { title: "Пустой", url: "" },
+    { label: "Схема", url: "materials/scheme.png" },
+  ])
+  assert.deepEqual(attachments, [
+    { title: "Конспект", url: "materials/notes.pdf" },
+    { title: "Схема", url: "materials/scheme.png" },
   ])
 })
 

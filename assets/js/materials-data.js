@@ -68,6 +68,16 @@ export function normalizeLinks(links) {
     .filter((link) => link.title || link.url)
 }
 
+export function normalizeAttachments(attachments) {
+  if (!Array.isArray(attachments)) return []
+  return attachments
+    .map((attachment) => ({
+      title: String(attachment?.title || attachment?.label || "").trim(),
+      url: String(attachment?.url || "").trim(),
+    }))
+    .filter((attachment) => attachment.url)
+}
+
 export function normalizeMaterial(material, kind) {
   const id = String(material?.id || "").trim() || newId(kind.slice(0, 1))
   return {
@@ -78,6 +88,7 @@ export function normalizeMaterial(material, kind) {
     kind: material?.kind === "file" ? "file" : "link",
     url: String(material?.url || "").trim(),
     links: normalizeLinks(material?.links),
+    attachments: normalizeAttachments(material?.attachments),
     ...(kind === "recordings" ? {
       presentation: String(material?.presentation || "").trim(),
       lessonId: String(material?.lessonId || "").trim(),

@@ -586,3 +586,60 @@
 .material-link-row input { flex: 1 1 40%; }
 
 .material-link-row button { flex: 0 0 auto; }
+
+.material-attachments-edit {
+  display: grid;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.material-attachment-row {
+  align-items: center;
+}
+
+.material-attachment-row input {
+  flex: 1 1 32%;
+}
+
+.material-attachment-name {
+  flex: 1 1 38%;
+  min-width: 0;
+  overflow: hidden;
+  color: #1c2f46;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-attachment-path {
+  flex: 1 1 34%;
+  min-width: 0;
+  overflow: hidden;
+  color: #6b7f95;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-attachment-row.is-pending {
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: #f0f6fd;
+}
+
+.material-attachment-row button {
+  flex: 0 0 auto;
+}
+
+.material-attachment-empty,
+.material-attachment-hint {
+  margin: 0;
+  color: #6b7f95;
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.material-attachments-edit > button {
+  justify-self: start;
+}

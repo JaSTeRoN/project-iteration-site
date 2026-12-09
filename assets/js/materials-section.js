@@ -89,6 +89,28 @@ function extrasBlock(material) {
   return block
 }
 
+function attachmentsBlock(material) {
+  const attachments = (material.attachments || [])
+    .map((attachment) => ({ ...attachment, href: fileHref(attachment.url) }))
+    .filter((attachment) => attachment.href)
+  if (attachments.length === 0) return null
+  const block = document.createElement("div")
+  block.className = "material-attachments"
+  const label = document.createElement("span")
+  label.className = "material-attachments-label"
+  label.textContent = attachments.length === 1 ? "Прикреплённый файл:" : "Прикреплённые файлы:"
+  const list = document.createElement("ul")
+  for (const attachment of attachments) {
+    const item = document.createElement("li")
+    const link = externalLink(attachment.href, attachment.title || "Файл")
+    link.download = ""
+    item.append(link)
+    list.append(item)
+  }
+  block.append(label, list)
+  return block
+}
+
 function materialCard(material, all) {
   const card = document.createElement("article")
   card.className = "card material-card"
@@ -122,6 +144,9 @@ function materialCard(material, all) {
 
   const extras = extrasBlock(material)
   if (extras) card.append(extras)
+
+  const attachments = attachmentsBlock(material)
+  if (attachments) card.append(attachments)
 
   const href = fileHref(material.url)
   if (href) {

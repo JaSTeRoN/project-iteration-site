@@ -1,4 +1,12 @@
-import { ALLOWED_FILE_EXTENSIONS, SECTIONS, fileError, formatMaterialDate, newId, safeHref } from "../materials-data.js"
+import {
+  ALLOWED_FILE_EXTENSIONS,
+  SECTIONS,
+  fileError,
+  formatMaterialDate,
+  newId,
+  normalizeAttachments,
+  safeHref,
+} from "../materials-data.js"
 
 const FILE = "data/materials.json"
 const MAX_FILE = 20 * 1024 * 1024
@@ -26,19 +34,19 @@ function readAsBase64(file) {
   })
 }
 
-function filePath(name) {
+function filePath(name, suffix = "") {
   const safe = name
     .replace(/[^\w.-]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
     .toLowerCase()
-  return `materials/${Date.now()}-${safe || "file"}`
+  return `materials/${Date.now()}${suffix ? `-${suffix}` : ""}-${safe || "file"}`
 }
 
 export async function mountMaterials(host, api) {
   host.innerHTML = `
     <section class="editor-card">
-      <p class="editor-note">Материалы делятся на презентации, записи занятий, статьи и книги. У записи можно выбрать занятие в расписании и презентацию, по которой оно проходило, а к любому материалу — добавить дополнительные ссылки. Файлы до 20 МБ загружаются в папку <code>materials/</code>; принимаются PDF, PPTX, DOC, DOCX, ZIP и изображения.</p>
+      <p class="editor-note">Материалы делятся на презентации, записи занятий, статьи и книги. У записи можно выбрать занятие в расписании и презентацию, по которой оно проходило, а к любому материалу — добавить дополнительные ссылки и прикрепить небольшие файлы. Файлы до 20 МБ загружаются в папку <code>materials/</code>; принимаются PDF, PPTX, DOC, DOCX, ZIP и изображения.</p>
       <div class="materials-header">
         <div class="materials-tabs" data-tabs role="tablist" aria-label="Типы материалов"></div>
         <div class="materials-toolbar">
@@ -148,6 +156,117 @@ export async function mountMaterials(host, api) {
     return box
   }
 
+  function attachmentsEditor(material, onChange) {
+    const box = document.createElement("div")
+    box.className = "material-attachments-edit"
+    material.attachments = normalizeAttachments(material.attachments)
+    material.pendingAttachments = Array.isArray(material.pendingAttachments) ? material.pendingAttachments : []
+
+    const render = () => {
+      box.replaceChildren()
+      const label = document.createElement("p")
+      label.className = "material-links-label"
+      label.textContent = "Прикреплённые файлы"
+      box.append(label)
+
+      for (const [index, attachment] of material.attachments.entries()) {
+        const row = document.createElement("div")
+        row.className = "event-edit-row material-attachment-row"
+        const title = document.createElement("input")
+        title.type = "text"
+        title.placeholder = "Подпись файла"
+        title.value = attachment.title || ""
+        title.setAttribute("aria-label", "Подпись файла")
+        const path = document.createElement("span")
+        path.className = "material-attachment-path"
+        path.textContent = attachment.url
+        const remove = document.createElement("button")
+        remove.type = "button"
+        remove.className = "quiet"
+        remove.textContent = "×"
+        remove.setAttribute("aria-label", "Удалить файл")
+        title.addEventListener("input", () => { material.attachments[index].title = title.value })
+        remove.addEventListener("click", () => {
+          material.attachments.splice(index, 1)
+          render()
+          onChange?.()
+        })
+        row.append(title, path, remove)
+        box.append(row)
+      }
+
+      for (const [index, file] of material.pendingAttachments.entries()) {
+        const row = document.createElement("div")
+        row.className = "event-edit-row material-attachment-row is-pending"
+        const title = document.createElement("span")
+        title.className = "material-attachment-name"
+        title.textContent = file.name
+        const note = document.createElement("span")
+        note.className = "material-attachment-path"
+        note.textContent = "К загрузке при сохранении"
+        const remove = document.createElement("button")
+        remove.type = "button"
+        remove.className = "quiet"
+        remove.textContent = "×"
+        remove.setAttribute("aria-label", "Убрать файл")
+        remove.addEventListener("click", () => {
+          material.pendingAttachments.splice(index, 1)
+          render()
+          onChange?.()
+        })
+        row.append(title, note, remove)
+        box.append(row)
+      }
+
+      if (material.attachments.length === 0 && material.pendingAttachments.length === 0) {
+        const empty = document.createElement("p")
+        empty.className = "material-attachment-empty"
+        empty.textContent = "Пока нет прикреплённых файлов."
+        box.append(empty)
+      }
+
+      const file = document.createElement("input")
+      file.type = "file"
+      file.accept = ACCEPT
+      file.multiple = true
+      file.hidden = true
+      const pick = document.createElement("button")
+      pick.type = "button"
+      pick.className = "quiet"
+      pick.textContent = "Прикрепить файлы"
+      pick.addEventListener("click", () => file.click())
+      file.addEventListener("change", () => {
+        let added = 0
+        for (const selected of file.files || []) {
+          if (selected.size > MAX_FILE) {
+            setStatus(`«${selected.name}» больше 20 МБ — загрузите его вручную.`, "bad")
+            continue
+          }
+          const problem = fileError(selected.name)
+          if (problem) {
+            setStatus(problem, "bad")
+            continue
+          }
+          material.pendingAttachments.push(selected)
+          added += 1
+        }
+        if (added > 0) {
+          setStatus("Файлы будут загружены при сохранении.", "")
+          render()
+          onChange?.()
+        }
+        file.value = ""
+      })
+      const hint = document.createElement("p")
+      hint.className = "material-attachment-hint"
+      hint.textContent = "До 20 МБ на файл. PDF, PPTX, DOC, DOCX, ZIP и изображения."
+      box.append(pick, file, hint)
+    }
+
+    render()
+    return box
+  }
+
   function materialEditor(material, section) {
     const item = document.createElement("details")
     item.className = "material-item"
@@ -172,7 +291,8 @@ export async function mountMaterials(host, api) {
         : material.kind === "file"
           ? "Файл"
           : "Ссылка"
-      summaryMeta.textContent = `${date || "Без даты"} · ${kind}`
+      const fileCount = (material.attachments?.length || 0) + (material.pendingAttachments?.length || 0)
+      summaryMeta.textContent = `${date || "Без даты"} · ${kind}${fileCount ? ` · файлов: ${fileCount}` : ""}`
     }
     updateSummary()
 
@@ -324,7 +444,7 @@ export async function mountMaterials(host, api) {
     card.append(rowOne, rowTwo, rowThree)
     if (presentationRow) card.append(presentationRow)
     if (lessonRow) card.append(lessonRow)
-    card.append(linksEditor(material), footer)
+    card.append(linksEditor(material), attachmentsEditor(material, updateSummary), footer)
     item.append(summary, card)
     item.addEventListener("toggle", () => {
       if (item.open) openItems.add(material.id)
@@ -386,6 +506,7 @@ export async function mountMaterials(host, api) {
       kind: "link",
       url: "",
       links: [],
+      attachments: [],
     }
     if (section.key === "recordings") {
       item.presentation = ""
@@ -424,6 +545,12 @@ export async function mountMaterials(host, api) {
       links: (material.links || [])
         .map((link) => ({ title: String(link.title || "").trim(), url: safeHref(link.url) || String(link.url || "").trim() }))
         .filter((link) => link.title || link.url),
+      attachments: normalizeAttachments(material.attachments)
+        .map((attachment) => ({
+          title: String(attachment.title || "").trim(),
+          url: safeHref(attachment.url) || String(attachment.url || "").trim(),
+        }))
+        .filter((attachment) => attachment.url),
     }
     if (section.key === "recordings") {
       result.presentation = String(material.presentation || "").trim()
@@ -440,6 +567,22 @@ export async function mountMaterials(host, api) {
     return next
   }
 
+  async function uploadPendingAttachments(material) {
+    const pending = Array.isArray(material.pendingAttachments) ? material.pendingAttachments : []
+    if (pending.length === 0) return
+    material.attachments = normalizeAttachments(material.attachments)
+    for (const [index, file] of pending.entries()) {
+      if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)
+      const problem = fileError(file.name)
+      if (problem) throw new Error(problem)
+      const path = filePath(file.name, index + 1)
+      setStatus(`Загружаем файл ${file.name}…`)
+      await api.upload(path, await readAsBase64(file), `Upload ${file.name}`)
+      material.attachments.push({ title: file.name, url: path })
+    }
+    delete material.pendingAttachments
+  }
+
   saveButton.addEventListener("click", async () => {
     if (!api.canWrite) {
       setStatus("У этой учётной записи только чтение.", "bad")
@@ -449,16 +592,18 @@ export async function mountMaterials(host, api) {
     try {
       for (const section of SECTIONS) {
         for (const material of data[section.key]) {
-          if (!material.pendingFile) continue
-          const problem = fileError(material.pendingFile.name)
-          if (problem) throw new Error(problem)
-          const path = filePath(material.pendingFile.name)
-          setStatus(`Загружаем файл ${material.pendingFile.name}…`)
-          const base64 = await readAsBase64(material.pendingFile)
-          await api.upload(path, base64, `Upload ${material.pendingFile.name}`)
-          material.url = path
-          material.kind = "file"
-          delete material.pendingFile
+          if (material.pendingFile) {
+            const problem = fileError(material.pendingFile.name)
+            if (problem) throw new Error(problem)
+            const path = filePath(material.pendingFile.name)
+            setStatus(`Загружаем файл ${material.pendingFile.name}…`)
+            const base64 = await readAsBase64(material.pendingFile)
+            await api.upload(path, base64, `Upload ${material.pendingFile.name}`)
+            material.url = path
+            material.kind = "file"
+            delete material.pendingFile
+          }
+          await uploadPendingAttachments(material)
         }
       }
       const next = {}
@@ -500,6 +645,7 @@ export async function mountMaterials(host, api) {
       kind: item.kind === "file" ? "file" : "link",
       url: item.url || "",
       links: [],
+      attachments: [],
     }))
     delete data.materials
   }
@@ -533,6 +679,14 @@ export async function mountMaterials(host, api) {
             copy.url = path
             copy.kind = "file"
             files.push({ path, base64: await readAsBase64(material.pendingFile) })
+          }
+          for (const [index, file] of (material.pendingAttachments || []).entries()) {
+            if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)
+            const problem = fileError(file.name)
+            if (problem) throw new Error(problem)
+            const path = filePath(file.name, index + 1)
+            files.push({ path, base64: await readAsBase64(file) })
+            copy.attachments.push({ title: file.name, url: path })
           }
           next[section.key].push(copy)
         }
