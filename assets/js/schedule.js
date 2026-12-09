@@ -29,6 +29,22 @@ let index = 0
 let zoneIndex = 0
 let primary = null
 let recordings = []
+const requestedDate = new URLSearchParams(location.search).get("date") || ""
+
+function dateStamp(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN
+  const [year, month, day] = value.split("-").map(Number)
+  return Date.UTC(year, month - 1, day)
+}
+
+function weekIndexForDate(value) {
+  const target = dateStamp(value)
+  if (Number.isNaN(target)) return -1
+  return weeks.findIndex((start) => {
+    const first = dateStamp(start)
+    return target >= first && target < first + 7 * 86400000
+  })
+}
 
 function zoneNow(timeZone) {
   return new Intl.DateTimeFormat("ru-RU", {
@@ -146,6 +162,7 @@ function renderZone(zone, weekStart, today) {
   for (const dayDate of visibleWeekDays(weekStart, hasSunday)) {
     const column = document.createElement("section")
     column.className = "day"
+    column.dataset.date = dayDate
     if (dayDate === today) column.classList.add("today")
     if (dayDate === sunday) column.classList.add("sunday")
     const heading = document.createElement("h3")
@@ -278,11 +295,18 @@ async function main() {
     const today = todayIn(primary.timeZone)
     weeks = weekStarts(data.events, today)
     index = pickWeekIndex(weeks, today)
+    const requestedIndex = weekIndexForDate(requestedDate)
+    if (requestedIndex >= 0) index = requestedIndex
     if (data.events.length === 0) {
       board.textContent = "Расписание пока пустое."
       return
     }
     render()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+      requestAnimationFrame(() => {
+        document.querySelector(`.day[data-date="${requestedDate}"]`)?.scrollIntoView({ block: "center" })
+      })
+    }
     window.setInterval(tick, 1000)
   } catch {
     board.textContent = "Не удалось загрузить расписание."

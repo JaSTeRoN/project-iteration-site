@@ -42,3 +42,12 @@ if (header && toggle && nav) {
     if (window.innerWidth > 900) setOpen(false)
   })
 }
+
+const searchLoader = document.currentScript
+if (searchLoader && !document.querySelector("script[data-site-search]")) {
+  const script = document.createElement("script")
+  script.type = "module"
+  script.src = new URL("search.js", searchLoader.src).href
+  script.dataset.siteSearch = ""
+  document.head.append(script)
+}
