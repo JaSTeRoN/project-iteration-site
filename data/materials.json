@@ -127,7 +127,28 @@
       "lessonId": "ev-2026-12-05-2000"
     }
   ],
-  "articles": [],
+  "articles": [
+    {
+      "id": "a-e1f755a13a",
+      "title": "GameMaker, туториал №1 — Космическая аркада + моды",
+      "date": "2026-12-05",
+      "note": "",
+      "kind": "file",
+      "url": "materials/1796793328063-gamemaker-1-.pdf",
+      "links": [
+        {
+          "title": "Оригинальный туториал на английском языке",
+          "url": "https://gamemaker.io/ru/tutorials/make-arcade-space-shooter"
+        }
+      ],
+      "attachments": [
+        {
+          "title": "Шаблон Space Rocks.yyz",
+          "url": "materials/1796793331492-1-space-rocks.yyz"
+        }
+      ]
+    }
+  ],
   "books": [
     {
       "id": "b-fb9c65fb27",
