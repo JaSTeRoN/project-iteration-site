@@ -187,10 +187,53 @@ export function createApi(session) {
     return btoa(String.fromCharCode(...textEncoder.encode(text)))
   }
 
+  async function readText(path, ref = BRANCH) {
+    const response = await send(`${contents(path)}?ref=${encodeURIComponent(ref)}`)
+    if (response.status === 404) return { sha: "", text: null }
+    if (!response.ok) throw new Error(errorText(response.status))
+    const payload = await response.json()
+    return {
+      sha: payload.sha,
+      text: new TextDecoder().decode(
+        Uint8Array.from(atob(String(payload.content || "").replace(/\n/g, "")), (char) => char.charCodeAt(0)),
+      ),
+    }
+  }
+
+  async function readAt(path, ref) {
+    const file = await readText(path, ref)
+    if (file.text === null) return { sha: file.sha, data: null }
+    return { sha: file.sha, data: JSON.parse(file.text) }
+  }
+
+  async function commits(path = "", limit = 20) {
+    const query = new URLSearchParams({ per_page: String(limit) })
+    if (path) query.set("path", path)
+    const response = await send(`https://api.github.com/repos/${REPO}/commits?${query}`)
+    if (!response.ok) throw new Error(errorText(response.status))
+    return (await response.json()).map((item) => ({
+      sha: item.sha,
+      message: item.commit?.message || "",
+      date: item.commit?.author?.date || "",
+      author: item.author?.login || item.commit?.author?.name || "",
+      url: item.html_url || "",
+    }))
+  }
+
+  async function head() {
+    const response = await send(`https://api.github.com/repos/${REPO}/git/ref/heads/${BRANCH}`)
+    if (!response.ok) throw new Error(errorText(response.status))
+    return (await response.json()).object.sha
+  }
+
   return {
     session,
     canWrite: canWrite(session),
     load,
+    readText,
+    readAt,
+    commits,
+    head,
     async save(path, data, message, sha) {
       return put(path, textBase64(`${JSON.stringify(data, null, 2)}\n`), message, sha)
     },

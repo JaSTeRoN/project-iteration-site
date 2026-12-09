@@ -13,8 +13,10 @@ import {
   uniqueSlug,
 } from "../articles/model.js"
 import { renderArticleBlocks } from "../articles/render.js"
+import { openFileHistory } from "./file-history.js"
 
 const FILE = "data/articles.json"
+const LOCAL_DRAFT_KEY = "iteration-articles-local-draft"
 const MAX_FILE = 25 * 1024 * 1024
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"])
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogv"])
@@ -66,6 +68,7 @@ export async function mountArticles(host, api) {
   host.innerHTML = `
     <section class="editor-card">
       <p class="editor-note">Статьи собираются из блоков. В текстовых блоках можно использовать <b>полужирный</b>, <i>курсив</i> и ссылки: <code>&lt;a href="…"&gt;</code> или <code>&lt;a ref="…"&gt;</code>. Черновики видны в этой вкладке, а на сайте появляются только после публикации. Внешние ссылки и файлы по-прежнему добавляются в «Материалах» → «Статьи и гайды».</p>
+      <div class="article-local-draft" data-local-draft hidden></div>
       <div data-view></div>
       <p class="status" data-status role="status"></p>
     </section>
@@ -73,16 +76,102 @@ export async function mountArticles(host, api) {
 
   const viewHost = host.querySelector("[data-view]")
   const statusNode = host.querySelector("[data-status]")
+  const localDraftNode = host.querySelector("[data-local-draft]")
 
   let articles = []
   let baseline = ""
   let currentId = ""
   let view = "list"
   let internalOptions = []
+  let autosaveTimer = 0
+  let localDraft = null
+  let localDirty = false
 
   function setStatus(text, kind) {
     statusNode.textContent = text
     statusNode.className = `status ${kind || ""}`
+  }
+
+  function clearLocalDraft() {
+    window.clearTimeout(autosaveTimer)
+    localDraft = null
+    localDirty = false
+    localDraftNode.hidden = true
+    try {
+      localStorage.removeItem(LOCAL_DRAFT_KEY)
+    } catch {
+      // локальное хранилище может быть недоступно
+    }
+  }
+
+  function saveLocalDraft() {
+    if (!localDirty || articles.length === 0) return
+    try {
+      localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify({
+        articles,
+        currentId,
+        view,
+        savedAt: new Date().toISOString(),
+      }, (key, value) => (key === "pendingFile" || key === "pendingAttachments" ? undefined : value)))
+    } catch {
+      // локальное хранилище может быть переполнено или недоступно
+    }
+  }
+
+  function scheduleLocalDraft() {
+    window.clearTimeout(autosaveTimer)
+    autosaveTimer = window.setTimeout(saveLocalDraft, 700)
+  }
+
+  function readLocalDraft() {
+    try {
+      const raw = localStorage.getItem(LOCAL_DRAFT_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (!Array.isArray(parsed?.articles) || parsed.articles.length === 0) return null
+      return parsed
+    } catch {
+      return null
+    }
+  }
+
+  function showLocalDraft(draft) {
+    localDraft = draft
+    localDraftNode.replaceChildren()
+    localDraftNode.hidden = false
+    const text = document.createElement("p")
+    const saved = draft.savedAt ? new Date(draft.savedAt) : null
+    const moment = saved && !Number.isNaN(saved.getTime())
+      ? new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(saved)
+      : "недавно"
+    text.textContent = `Найден локальный черновик от ${moment}. Он сохранён только в этом браузере.`
+    const actions = document.createElement("div")
+    actions.className = "article-local-draft-actions"
+    const restore = document.createElement("button")
+    restore.type = "button"
+    restore.className = "primary"
+    restore.textContent = "Восстановить"
+    restore.addEventListener("click", () => {
+      articles = normalizeArticles(draft.articles)
+      currentId = articles.some((article) => article.id === draft.currentId) ? draft.currentId : articles[0]?.id || ""
+      view = "edit"
+      localDraftNode.hidden = true
+      localDirty = true
+      document.dispatchEvent(new Event("admin:dirty"))
+      renderEditor()
+      setStatus("Локальный черновик восстановлен. Проверьте изменения и сохраните их.", "good")
+      scheduleLocalDraft()
+    })
+    const discard = document.createElement("button")
+    discard.type = "button"
+    discard.className = "quiet"
+    discard.textContent = "Удалить черновик"
+    discard.addEventListener("click", () => {
+      clearLocalDraft()
+      setStatus("Локальный черновик удалён.", "")
+    })
+    actions.append(restore, discard)
+    localDraftNode.append(text, actions)
   }
 
   function currentArticle() {
@@ -91,6 +180,8 @@ export async function mountArticles(host, api) {
 
   function touch(article) {
     article.updatedAt = new Date().toISOString()
+    localDirty = true
+    scheduleLocalDraft()
   }
 
   function ensureSlug(article) {
@@ -146,6 +237,7 @@ export async function mountArticles(host, api) {
     setStatus("Сохраняем…")
     const result = await api.saveMany(prepared.files, message)
     applyPrepared(prepared)
+    clearLocalDraft()
     setStatus("Сохранено. Сайт обновится через минуту.", "good")
     after?.(result)
   }
@@ -194,6 +286,7 @@ export async function mountArticles(host, api) {
       const article = createArticle(articles)
       articles.push(article)
       currentId = article.id
+      touch(article)
       renderEditor()
     }, "")
     newButton.classList.add("primary")
@@ -524,6 +617,27 @@ export async function mountArticles(host, api) {
     return card
   }
 
+  function openArticleHistory(article) {
+    openFileHistory({
+      api,
+      path: FILE,
+      title: article.title || "Статья",
+      onRestore: async (data) => {
+        const restored = normalizeArticles(data).find((item) => item.id === article.id)
+        if (!restored) throw new Error("В выбранной версии этой статьи нет.")
+        const index = articles.findIndex((item) => item.id === article.id)
+        if (index < 0) throw new Error("Статья не найдена в текущем списке.")
+        articles[index] = restored
+        currentId = restored.id
+        localDirty = true
+        document.dispatchEvent(new Event("admin:dirty"))
+        scheduleLocalDraft()
+        renderEditor()
+        setStatus("Версия загружена в редактор. Сохраните её, чтобы опубликовать изменения.", "good")
+      },
+    })
+  }
+
   function renderEditor() {
     const article = currentArticle()
     if (!article) {
@@ -544,6 +658,7 @@ export async function mountArticles(host, api) {
         if (JSON.stringify({ articles }) !== baseline && !window.confirm("В статье есть несохранённые изменения. Вернуться к списку?")) return
         renderList()
       }),
+      actionButton("История", () => openArticleHistory(article)),
       actionButton("Предпросмотр", () => openPreview(article)),
       actionButton("Сохранить черновик", () => saveCurrent(article)),
       actionButton(article.status === "published" ? "Снять с публикации" : "Опубликовать", () => publishArticle(article), article.status === "published" ? "quiet" : "primary"),
@@ -708,6 +823,7 @@ export async function mountArticles(host, api) {
       files: prepared.files,
       commit: () => {
         applyPrepared(prepared)
+        clearLocalDraft()
         if (view === "edit") renderEditor()
         else renderList()
       },
@@ -718,7 +834,12 @@ export async function mountArticles(host, api) {
   articles = normalizeArticles(loaded.data)
   baseline = `${JSON.stringify({ articles }, null, 2)}\n`
   await buildInternalOptions()
+  const storedDraft = readLocalDraft()
+  if (storedDraft) showLocalDraft(storedDraft)
   renderList()
+  window.addEventListener("pagehide", () => {
+    if (localDirty) saveLocalDraft()
+  })
 
   return {
     collectChanges,

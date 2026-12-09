@@ -5,8 +5,10 @@ import {
   formatMaterialDate,
   newId,
   normalizeAttachments,
+  normalizeMaterials,
   safeHref,
 } from "../materials-data.js"
+import { openFileHistory } from "./file-history.js"
 
 const FILE = "data/materials.json"
 const MAX_FILE = 20 * 1024 * 1024
@@ -303,6 +305,26 @@ export async function mountMaterials(host, api) {
     return box
   }
 
+  function openMaterialHistory(material, section) {
+    openFileHistory({
+      api,
+      path: FILE,
+      title: material.title || "Материал",
+      onRestore: async (oldData) => {
+        const all = normalizeMaterials(oldData)
+        const restored = all[section.key]?.find((item) => item.id === material.id)
+        if (!restored) throw new Error("В выбранной версии этого материала нет.")
+        const index = data[section.key].indexOf(material)
+        if (index < 0) throw new Error("Материал не найден в текущем списке.")
+        data[section.key][index] = restored
+        openItems.add(restored.id)
+        document.dispatchEvent(new Event("admin:dirty"))
+        render()
+        setStatus("Версия материала загружена в редактор. Сохраните изменения, чтобы применить её.", "good")
+      },
+    })
+  }
+
   function materialEditor(material, section) {
     const item = document.createElement("details")
     item.className = "material-item"
@@ -428,6 +450,11 @@ export async function mountMaterials(host, api) {
     const current = document.createElement("p")
     current.className = "event-hint"
     current.textContent = material.kind === "file" && material.url ? `Файл: ${material.url}` : ""
+    const history = document.createElement("button")
+    history.type = "button"
+    history.className = "quiet"
+    history.textContent = "История"
+    history.addEventListener("click", () => openMaterialHistory(material, section))
     const remove = document.createElement("button")
     remove.type = "button"
     remove.className = "quiet"
@@ -445,7 +472,7 @@ export async function mountMaterials(host, api) {
     })
     const footer = document.createElement("div")
     footer.className = "event-edit-row event-edit-footer"
-    footer.append(current, remove)
+    footer.append(current, history, remove)
 
     kind.addEventListener("change", () => {
       material.kind = kind.value

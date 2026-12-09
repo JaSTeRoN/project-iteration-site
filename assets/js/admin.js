@@ -4,6 +4,8 @@ import { mountProjects } from "./editors/projects.js"
 import { mountMaterials } from "./editors/materials.js"
 import { mountArticles } from "./editors/articles.js"
 import { mountAccess } from "./editors/access.js"
+import { mountHistory } from "./editors/history.js"
+import { confirmDiff } from "./editors/diff-dialog.js"
 
 const editors = {
   schedule: mountSchedule,
@@ -11,6 +13,7 @@ const editors = {
   materials: mountMaterials,
   articles: mountArticles,
   access: mountAccess,
+  history: mountHistory,
 }
 
 const loginPanel = document.querySelector("#login")
@@ -30,6 +33,33 @@ const saveAllButton = document.querySelector("#save-all")
 let api = null
 const panes = new Map()
 let batchBusy = false
+let repoHead = ""
+let dirty = false
+
+function markDirty() {
+  dirty = true
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target.closest?.("#panel")) markDirty()
+}, true)
+document.addEventListener("change", (event) => {
+  if (event.target.closest?.("#panel")) markDirty()
+}, true)
+document.addEventListener("admin:dirty", markDirty)
+
+window.addEventListener("beforeunload", (event) => {
+  if (!dirty) return
+  event.preventDefault()
+  event.returnValue = ""
+})
+
+function notifySaved(commit = "") {
+  dirty = false
+  if (commit) repoHead = commit
+  else api?.head?.().then((head) => { repoHead = head }).catch(() => {})
+  document.dispatchEvent(new CustomEvent("admin:saved"))
+}
 
 function setStatus(node, text, kind) {
   node.textContent = text
@@ -127,8 +157,10 @@ async function saveAll() {
   if (batchBusy) return
   batchBusy = true
   saveAllButton.disabled = true
-  setBatchStatus("Собираем изменения…")
+  setBatchStatus("Проверяем изменения…")
   try {
+    if (!(await confirmCurrentHead())) return
+    setBatchStatus("Собираем изменения…")
     const mounted = [...panes.values()].filter((entry) => entry.instance?.collectChanges)
     const bundles = []
     const files = new Map()
@@ -142,9 +174,16 @@ async function saveAll() {
       setBatchStatus("Изменений нет — сохранять нечего.", "")
       return
     }
+    const approved = await confirmDiff([...files.values()], api)
+    if (!approved) {
+      setBatchStatus("Сохранение отменено — изменения остались в редакторах.", "")
+      return
+    }
+    if (!(await confirmCurrentHead())) return
     const labels = [...new Set([...files.keys()].map(fileLabel))]
     const labelsRu = [...new Set([...files.keys()].map(fileLabelRu))]
     const result = await api.saveMany([...files.values()], `Update ${labels.join(", ")}`)
+    repoHead = result.sha
     for (const bundle of bundles) bundle.commit(result.files)
     setBatchStatus(`Сохранено одним коммитом: ${labelsRu.join(", ")}.`, "good")
   } catch (error) {
@@ -155,8 +194,38 @@ async function saveAll() {
   }
 }
 
+async function confirmCurrentHead() {
+  if (!repoHead) return true
+  const currentHead = await api.head()
+  if (!currentHead || currentHead === repoHead) return true
+  setBatchStatus("Репозиторий на GitHub изменился после открытия админки.", "bad")
+  const overwrite = window.confirm(
+    "В репозитории появились новые коммиты. Продолжить и перезаписать изменения на GitHub?",
+  )
+  if (!overwrite) {
+    setBatchStatus("Сохранение отменено: сначала обновите страницу, чтобы не потерять чужие изменения.", "")
+    return false
+  }
+  return true
+}
+
 async function start(session) {
-  api = createApi(session)
+  const baseApi = createApi(session)
+  api = {
+    ...baseApi,
+    async save(...args) {
+      const result = await baseApi.save(...args)
+      notifySaved()
+      return result
+    },
+    async saveMany(...args) {
+      const result = await baseApi.saveMany(...args)
+      notifySaved(result.sha)
+      return result
+    },
+  }
+  dirty = false
+  repoHead = await api.head().catch(() => "")
   loginPanel.hidden = true
   retryButton.hidden = true
   bar.hidden = false
