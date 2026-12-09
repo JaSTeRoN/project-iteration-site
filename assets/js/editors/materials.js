@@ -43,6 +43,10 @@ function filePath(name, suffix = "") {
   return `materials/${Date.now()}${suffix ? `-${suffix}` : ""}-${safe || "file"}`
 }
 
+function isLocalFile(value) {
+  return String(value || "").startsWith("materials/")
+}
+
 export async function mountMaterials(host, api) {
   host.innerHTML = `
     <section class="editor-card">
@@ -179,19 +183,51 @@ export async function mountMaterials(host, api) {
         title.setAttribute("aria-label", "Подпись файла")
         const path = document.createElement("span")
         path.className = "material-attachment-path"
-        path.textContent = attachment.url
+        path.textContent = attachment.pendingFile
+          ? `Новая версия: ${attachment.pendingFile.name}`
+          : attachment.url
+        const replaceInput = document.createElement("input")
+        replaceInput.type = "file"
+        replaceInput.accept = ACCEPT
+        replaceInput.hidden = true
+        const replace = document.createElement("button")
+        replace.type = "button"
+        replace.className = "quiet"
+        replace.textContent = "Заменить"
+        replace.setAttribute("aria-label", `Заменить файл ${attachment.title || attachment.url}`)
         const remove = document.createElement("button")
         remove.type = "button"
         remove.className = "quiet"
         remove.textContent = "×"
         remove.setAttribute("aria-label", "Удалить файл")
         title.addEventListener("input", () => { material.attachments[index].title = title.value })
+        replace.addEventListener("click", () => replaceInput.click())
+        replaceInput.addEventListener("change", () => {
+          const selected = replaceInput.files?.[0]
+          if (!selected) return
+          if (selected.size > MAX_FILE) {
+            setStatus(`«${selected.name}» больше 20 МБ — загрузите его вручную.`, "bad")
+            replaceInput.value = ""
+            return
+          }
+          const problem = fileError(selected.name)
+          if (problem) {
+            setStatus(problem, "bad")
+            replaceInput.value = ""
+            return
+          }
+          attachment.pendingFile = selected
+          render()
+          onChange?.()
+          setStatus("Новая версия файла будет загружена при сохранении.", "")
+        })
         remove.addEventListener("click", () => {
           material.attachments.splice(index, 1)
           render()
           onChange?.()
         })
-        row.append(title, path, remove)
+        row.append(title, path, replace, replaceInput, remove)
+        if (attachment.pendingFile) row.classList.add("is-pending")
         box.append(row)
       }
 
@@ -332,9 +368,15 @@ export async function mountMaterials(host, api) {
     file.type = "file"
     file.accept = ACCEPT
     file.setAttribute("aria-label", "Файл")
-    file.hidden = material.kind !== "file"
+    file.hidden = true
+    const fileButton = document.createElement("button")
+    fileButton.type = "button"
+    fileButton.className = "quiet"
+    fileButton.textContent = material.kind === "file" && isLocalFile(material.url) ? "Заменить файл" : "Выбрать файл"
+    fileButton.hidden = material.kind !== "file"
+    fileButton.addEventListener("click", () => file.click())
     url.hidden = material.kind === "file"
-    rowTwo.append(kind, url, file)
+    rowTwo.append(kind, url, fileButton, file)
 
     const rowThree = document.createElement("div")
     rowThree.className = "event-edit-row"
@@ -408,7 +450,8 @@ export async function mountMaterials(host, api) {
     kind.addEventListener("change", () => {
       material.kind = kind.value
       url.hidden = kind.value === "file"
-      file.hidden = kind.value !== "file"
+      fileButton.hidden = kind.value !== "file"
+      fileButton.textContent = kind.value === "file" && isLocalFile(material.url) ? "Заменить файл" : "Выбрать файл"
       updateSummary()
     })
     url.addEventListener("input", () => { material.url = url.value })
@@ -436,7 +479,10 @@ export async function mountMaterials(host, api) {
         return
       }
       material.pendingFile = selected
-      current.textContent = `К загрузке: ${selected.name}`
+      current.textContent = material.kind === "file" && isLocalFile(material.url)
+        ? `Новая версия файла: ${selected.name}`
+        : `К загрузке: ${selected.name}`
+      fileButton.textContent = material.kind === "file" && isLocalFile(material.url) ? "Заменить файл" : "Выбрать файл"
       updateSummary()
       setStatus("Файл будет загружен при сохранении.", "")
     })
@@ -569,8 +615,21 @@ export async function mountMaterials(host, api) {
 
   async function uploadPendingAttachments(material) {
     const pending = Array.isArray(material.pendingAttachments) ? material.pendingAttachments : []
-    if (pending.length === 0) return
-    material.attachments = normalizeAttachments(material.attachments)
+    const attachments = Array.isArray(material.attachments) ? material.attachments : []
+    const replacements = attachments.filter((attachment) => attachment.pendingFile)
+    if (pending.length === 0 && replacements.length === 0) return
+
+    for (const attachment of replacements) {
+      const file = attachment.pendingFile
+      if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)
+      const problem = fileError(file.name)
+      if (problem) throw new Error(problem)
+      if (!isLocalFile(attachment.url)) throw new Error("Заменить можно только файл, загруженный в materials/.")
+      setStatus(`Обновляем файл ${file.name}…`)
+      await api.replace(attachment.url, await readAsBase64(file), `Replace ${file.name}`)
+      delete attachment.pendingFile
+    }
+
     for (const [index, file] of pending.entries()) {
       if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)
       const problem = fileError(file.name)
@@ -578,8 +637,9 @@ export async function mountMaterials(host, api) {
       const path = filePath(file.name, index + 1)
       setStatus(`Загружаем файл ${file.name}…`)
       await api.upload(path, await readAsBase64(file), `Upload ${file.name}`)
-      material.attachments.push({ title: file.name, url: path })
+      attachments.push({ title: file.name, url: path })
     }
+    material.attachments = normalizeAttachments(attachments)
     delete material.pendingAttachments
   }
 
@@ -595,12 +655,16 @@ export async function mountMaterials(host, api) {
           if (material.pendingFile) {
             const problem = fileError(material.pendingFile.name)
             if (problem) throw new Error(problem)
-            const path = filePath(material.pendingFile.name)
-            setStatus(`Загружаем файл ${material.pendingFile.name}…`)
+            const replacing = material.kind === "file" && isLocalFile(material.url)
+            const path = replacing ? material.url : filePath(material.pendingFile.name)
+            setStatus(replacing ? `Обновляем файл ${material.pendingFile.name}…` : `Загружаем файл ${material.pendingFile.name}…`)
             const base64 = await readAsBase64(material.pendingFile)
-            await api.upload(path, base64, `Upload ${material.pendingFile.name}`)
-            material.url = path
-            material.kind = "file"
+            if (replacing) await api.replace(path, base64, `Replace ${material.pendingFile.name}`)
+            else {
+              await api.upload(path, base64, `Upload ${material.pendingFile.name}`)
+              material.url = path
+              material.kind = "file"
+            }
             delete material.pendingFile
           }
           await uploadPendingAttachments(material)
@@ -675,10 +739,22 @@ export async function mountMaterials(host, api) {
           if (material.pendingFile) {
             const problem = fileError(material.pendingFile.name)
             if (problem) throw new Error(problem)
-            const path = filePath(material.pendingFile.name)
-            copy.url = path
-            copy.kind = "file"
+            const replacing = material.kind === "file" && isLocalFile(material.url)
+            const path = replacing ? material.url : filePath(material.pendingFile.name)
+            if (!replacing) {
+              copy.url = path
+              copy.kind = "file"
+            }
             files.push({ path, base64: await readAsBase64(material.pendingFile) })
+          }
+          for (const attachment of material.attachments || []) {
+            if (!attachment.pendingFile) continue
+            if (!isLocalFile(attachment.url)) throw new Error("Заменить можно только файл, загруженный в materials/.")
+            const file = attachment.pendingFile
+            if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)
+            const problem = fileError(file.name)
+            if (problem) throw new Error(problem)
+            files.push({ path: attachment.url, base64: await readAsBase64(file) })
           }
           for (const [index, file] of (material.pendingAttachments || []).entries()) {
             if (file.size > MAX_FILE) throw new Error(`«${file.name}» больше 20 МБ.`)

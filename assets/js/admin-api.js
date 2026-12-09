@@ -197,6 +197,12 @@ export function createApi(session) {
     async upload(path, base64, message) {
       return put(path, base64, message, "")
     },
+    async replace(path, base64, message) {
+      const response = await send(`${contents(path)}?ref=${BRANCH}`)
+      if (!response.ok) throw new Error(errorText(response.status))
+      const payload = await response.json()
+      return put(path, base64, message, payload.sha)
+    },
     saveMany,
   }
 }
