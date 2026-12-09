@@ -393,10 +393,12 @@ if (!header || document.querySelector(".site-search-open")) {
     const target = event.target
     const editable = target instanceof HTMLElement &&
       (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-    if (event.key === "/" && !editable && !dialog.open) {
+    const slash = event.key === "/" || event.code === "Slash"
+    const plainShortcut = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+    if (slash && plainShortcut && !editable && !dialog.open) {
       event.preventDefault()
       openSearch()
-    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !dialog.open) {
+    } else if ((event.metaKey || event.ctrlKey) && (event.key.toLowerCase() === "k" || event.code === "KeyK") && !dialog.open) {
       event.preventDefault()
       openSearch()
     }
