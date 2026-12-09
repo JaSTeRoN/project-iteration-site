@@ -7,7 +7,8 @@
       "note": "",
       "kind": "file",
       "url": "materials/1795184076006-8-1.pdf",
-      "links": []
+      "links": [],
+      "attachments": []
     },
     {
       "id": "p-e75cb0147e",
@@ -16,7 +17,8 @@
       "note": "",
       "kind": "file",
       "url": "materials/1795184083338-8-2.pdf",
-      "links": []
+      "links": [],
+      "attachments": []
     },
     {
       "id": "p-a71cb9fd21",
@@ -25,7 +27,8 @@
       "note": "",
       "kind": "file",
       "url": "materials/1795278447335-8-3.pdf",
-      "links": []
+      "links": [],
+      "attachments": []
     },
     {
       "id": "p-87ab7a6b34",
@@ -34,7 +37,8 @@
       "note": "",
       "kind": "file",
       "url": "materials/1796196170910-1.pdf",
-      "links": []
+      "links": [],
+      "attachments": []
     }
   ],
   "recordings": [
@@ -46,6 +50,7 @@
       "kind": "link",
       "url": "https://vkvideo.ru/video-243052415_456239017?list=ln-vrbpN4BwsJFQniiTBe",
       "links": [],
+      "attachments": [],
       "presentation": "p-423b753ae8",
       "lessonId": "ev-2026-11-05-1700"
     },
@@ -57,6 +62,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1794655877444",
       "links": [],
+      "attachments": [],
       "presentation": "p-e75cb0147e",
       "lessonId": "ev-2026-11-14-2000"
     },
@@ -68,6 +74,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1795081726832",
       "links": [],
+      "attachments": [],
       "presentation": "p-a71cb9fd21",
       "lessonId": "ev-2026-11-19-1700"
     },
@@ -79,6 +86,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1795265208393",
       "links": [],
+      "attachments": [],
       "presentation": "p-a71cb9fd21",
       "lessonId": "ev-2026-11-21-2000"
     },
@@ -90,6 +98,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1795869265187",
       "links": [],
+      "attachments": [],
       "presentation": "p-87ab7a6b34",
       "lessonId": "ev-2026-11-28-2000"
     },
@@ -101,6 +110,7 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1796290936733",
       "links": [],
+      "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-03-1700"
     },
@@ -112,11 +122,37 @@
       "kind": "link",
       "url": "https://skynet.tusur.ru/playback/presentation/2.3/329d0c43ac51b0d25603f7b3865ae2a3d0964a68-1796475206437",
       "links": [],
+      "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-05-2000"
     }
   ],
-  "articles": [],
+  "articles": [
+    {
+      "id": "a-e1f755a13a",
+      "title": "GameMaker, туториал №1 — Космическая аркада + моды",
+      "date": "2026-12-05",
+      "note": "",
+      "kind": "file",
+      "url": "materials/1796793328063-gamemaker-1-.pdf",
+      "links": [
+        {
+          "title": "Оригинальный туториал на английском языке",
+          "url": "https://gamemaker.io/ru/tutorials/make-arcade-space-shooter"
+        }
+      ],
+      "attachments": [
+        {
+          "title": "Шаблон Space Rocks.yyz",
+          "url": "materials/1796793331492-1-space-rocks.yyz"
+        },
+        {
+          "title": "Файлы для модов Space Rocks.zip",
+          "url": "materials/1796797128030-1-space-rocks.zip"
+        }
+      ]
+    }
+  ],
   "books": [
     {
       "id": "b-fb9c65fb27",
@@ -125,7 +161,8 @@
       "note": "Расширенная версия книги доступна в чате курса.",
       "kind": "link",
       "url": "https://www.pcgbook.com/",
-      "links": []
+      "links": [],
+      "attachments": []
     }
   ]
 }
