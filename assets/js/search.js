@@ -162,6 +162,7 @@ if (!header || document.querySelector(".site-search-open")) {
             ].filter(Boolean).join(" "),
             meta: formatDate(material.date),
             href: `materials/${key}.html#material-${material.id}`,
+            locked: key === "recordings",
           }))
         }
       }
@@ -303,7 +304,7 @@ if (!header || document.querySelector(".site-search-open")) {
       head.className = "search-result-head"
       const category = document.createElement("span")
       category.className = "search-result-category"
-      category.textContent = entry.category || "Материал"
+      category.textContent = entry.locked ? `${entry.category || "Материал"} · защищено` : entry.category || "Материал"
       const title = document.createElement("strong")
       title.className = "search-result-title"
       highlight(title, entry.title, tokens)
