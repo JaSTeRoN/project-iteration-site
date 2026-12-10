@@ -398,7 +398,21 @@ export async function mountMaterials(host, api) {
     fileButton.hidden = material.kind !== "file"
     fileButton.addEventListener("click", () => file.click())
     url.hidden = material.kind === "file"
+    if (section.key === "recordings") {
+      kind.disabled = true
+      url.disabled = true
+      url.placeholder = "Ссылка хранится зашифрованно"
+      fileButton.hidden = true
+      file.hidden = true
+    }
     rowTwo.append(kind, url, fileButton, file)
+
+    let protectedHint = null
+    if (section.key === "recordings") {
+      protectedHint = document.createElement("p")
+      protectedHint.className = "event-hint"
+      protectedHint.textContent = "Ссылка на запись хранится зашифрованно. Редактируйте её во вкладке «Защита»."
+    }
 
     const rowThree = document.createElement("div")
     rowThree.className = "event-edit-row"
@@ -515,6 +529,7 @@ export async function mountMaterials(host, api) {
     })
 
     card.append(rowOne, rowTwo, rowThree)
+    if (protectedHint) card.append(protectedHint)
     if (presentationRow) card.append(presentationRow)
     if (lessonRow) card.append(lessonRow)
     card.append(linksEditor(material), attachmentsEditor(material, updateSummary), footer)

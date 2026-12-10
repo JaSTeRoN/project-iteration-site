@@ -3,6 +3,7 @@ import { mountSchedule } from "./editors/schedule.js"
 import { mountProjects } from "./editors/projects.js"
 import { mountMaterials } from "./editors/materials.js"
 import { mountArticles } from "./editors/articles.js"
+import { mountProtectedRecordings } from "./editors/protected-recordings.js"
 import { mountAccess } from "./editors/access.js"
 import { mountHistory } from "./editors/history.js"
 import { confirmDiff } from "./editors/diff-dialog.js"
@@ -12,6 +13,7 @@ const editors = {
   projects: mountProjects,
   materials: mountMaterials,
   articles: mountArticles,
+  protection: mountProtectedRecordings,
   access: mountAccess,
   history: mountHistory,
 }
