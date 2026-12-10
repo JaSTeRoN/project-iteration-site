@@ -23,7 +23,6 @@ dialog.innerHTML = `
         <a class="quiet recordings-gate-home" href="../materials.html">Назад к материалам</a>
       </div>
       <p class="recordings-gate-error" data-gate-error role="alert"></p>
-      <p class="recordings-gate-hint">Пароль проверяется только в браузере и не отправляется на сервер.</p>
     </form>
   </div>
 `
