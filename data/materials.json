@@ -163,6 +163,21 @@
           "url": "materials/1796797128030-1-space-rocks.zip"
         }
       ]
+    },
+    {
+      "id": "a-7380fe78c5",
+      "title": "GameMaker, туториал №2 — Мультиплеерный шутер на системе Rollback",
+      "date": "2026-12-12",
+      "note": "",
+      "kind": "file",
+      "url": "materials/1797514606613-gamemaker-2-.pdf",
+      "links": [],
+      "attachments": [
+        {
+          "title": "Multiplayer Test - Iteration-8.yyz",
+          "url": "materials/1797514610437-1-multiplayer-test-iteration-8.yyz"
+        }
+      ]
     }
   ],
   "books": [
