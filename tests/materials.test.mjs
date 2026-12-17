@@ -86,9 +86,11 @@ test("загружать можно только неисполняемые ти
   assert.equal(fileError("lecture-1.pptx"), "")
   assert.equal(fileError("archive.zip"), "")
   assert.equal(fileError("game.yyz"), "")
+  assert.equal(fileError("project.yymps"), "")
   assert.equal(fileError("asset.unitypackage"), "")
   assert.equal(fileExtension("slide.PDF"), "pdf")
   assert.equal(fileExtension("GAME.YYZ"), "yyz")
+  assert.equal(fileExtension("PROJECT.YYMPS"), "yymps")
   assert.equal(fileExtension("ASSET.UNITYPACKAGE"), "unitypackage")
 
   assert.match(fileError("page.html"), /\.html/)

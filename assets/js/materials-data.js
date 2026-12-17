@@ -20,6 +20,7 @@ export const ALLOWED_FILE_EXTENSIONS = [
   "doc",
   "zip",
   "yyz",
+  "yymps",
   "unitypackage",
   "png",
   "jpg",

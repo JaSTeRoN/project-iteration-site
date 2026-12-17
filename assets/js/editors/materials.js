@@ -52,7 +52,7 @@ function isLocalFile(value) {
 export async function mountMaterials(host, api) {
   host.innerHTML = `
     <section class="editor-card">
-      <p class="editor-note">Материалы делятся на презентации, записи занятий, статьи и книги. У записи можно выбрать занятие в расписании и презентацию, по которой оно проходило, а к любому материалу — добавить дополнительные ссылки и прикрепить небольшие файлы. Файлы до 20 МБ загружаются в папку <code>materials/</code>; принимаются PDF, PPTX, DOC, DOCX, ZIP, YYZ, UNITYPACKAGE и изображения.</p>
+      <p class="editor-note">Материалы делятся на презентации, записи занятий, статьи и книги. У записи можно выбрать занятие в расписании и презентацию, по которой оно проходило, а к любому материалу — добавить дополнительные ссылки и прикрепить небольшие файлы. Файлы до 20 МБ загружаются в папку <code>materials/</code>; принимаются PDF, PPTX, DOC, DOCX, ZIP, YYZ, YYMPS, UNITYPACKAGE и изображения.</p>
       <div class="materials-header">
         <div class="materials-tabs" data-tabs role="tablist" aria-label="Типы материалов"></div>
         <div class="materials-toolbar">
@@ -297,7 +297,7 @@ export async function mountMaterials(host, api) {
       })
       const hint = document.createElement("p")
       hint.className = "material-attachment-hint"
-      hint.textContent = "До 20 МБ на файл. PDF, PPTX, DOC, DOCX, ZIP, YYZ, UNITYPACKAGE и изображения."
+      hint.textContent = "До 20 МБ на файл. PDF, PPTX, DOC, DOCX, ZIP, YYZ, YYMPS, UNITYPACKAGE и изображения."
       box.append(pick, file, hint)
     }
 

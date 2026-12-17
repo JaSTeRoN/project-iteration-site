@@ -17,7 +17,7 @@
 
 Все изменения на уровне админки вносятся коммитом; коммит проходит только у аккаунта с write-доступом к репозиторию, остальным API отвечает 403. Админка по сути лишь показывает Ваши права, которые отдает `GET /repos/{owner}/{repo}` (`permissions`).
 
-Данные: `data/schedule.json`, `data/projects.json`, `data/materials.json`, `data/articles.json`, `data/access.json`; загруженные файлы материалов лежат в `materials/`, файлы статей — в `materials/articles/`. К материалам можно прикреплять несколько файлов и заменять их по тому же пути без смены ссылки. Принимаются PDF, PPTX, PPT, DOC, DOCX, ZIP, YYZ, UNITYPACKAGE и изображения до 20 МБ: исполняемые форматы (HTML, SVG, JS) не загружаются, потому что `materials/` раздается с того же домена, что и админка.
+Данные: `data/schedule.json`, `data/projects.json`, `data/materials.json`, `data/articles.json`, `data/access.json`; загруженные файлы материалов лежат в `materials/`, файлы статей — в `materials/articles/`. К материалам можно прикреплять несколько файлов и заменять их по тому же пути без смены ссылки. Принимаются PDF, PPTX, PPT, DOC, DOCX, ZIP, YYZ, YYMPS, UNITYPACKAGE и изображения до 20 МБ: исполняемые форматы (HTML, SVG, JS) не загружаются, потому что `materials/` раздается с того же домена, что и админка.
 
 ## Статьи
 
