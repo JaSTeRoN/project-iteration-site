@@ -19,6 +19,7 @@ import {
   FX_KINDS,
   noteName,
 } from "../daw/generator.js"
+import * as GeneratorNS from "../daw/generator.js"
 import * as StudioModel from "./model.js"
 import {
   STUDIO_STORAGE_KEY,
@@ -325,6 +326,8 @@ const FX_LABELS = {
   riser: "Райзер",
   impact: "Удар",
   drone: "Дрон",
+  reverse: "Реверс-тарелка",
+  downlift: "Спадающий свип",
 }
 const NOTE_RU = ["До", "До#", "Ре", "Ре#", "Ми", "Фа", "Фа#", "Соль", "Соль#", "Ля", "Ля#", "Си"]
 
@@ -358,6 +361,89 @@ const DRUM_ROW = {
   tom: 6,
   shaker: 7,
   crash: 8,
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.9: три новые дорожки — Перкуссия, Клавишные, Переходы/FX          */
+/* ------------------------------------------------------------------ */
+
+// Константы берём из generator.js (v2.9); fallback — на случай старой сборки.
+const PERC_KINDS = Array.isArray(GeneratorNS.PERC_KINDS) && GeneratorNS.PERC_KINDS.length
+  ? GeneratorNS.PERC_KINDS
+  : ["conga", "bongo", "tambourine", "clave", "woodblock"]
+const TRANSITION_FX_KINDS = Array.isArray(GeneratorNS.TRANSITION_FX_KINDS) && GeneratorNS.TRANSITION_FX_KINDS.length
+  ? GeneratorNS.TRANSITION_FX_KINDS
+  : ["riser", "impact", "reverse", "downlift"]
+const ATMOSPHERE_FX_KINDS = Array.isArray(GeneratorNS.ATMOSPHERE_FX_KINDS) && GeneratorNS.ATMOSPHERE_FX_KINDS.length
+  ? GeneratorNS.ATMOSPHERE_FX_KINDS
+  : ["air", "chime", "drone"]
+const FX_KINDS_V29 = Array.isArray(GeneratorNS.FX_KINDS) && GeneratorNS.FX_KINDS.length >= 7
+  ? GeneratorNS.FX_KINDS
+  : ["air", "chime", "drone", "riser", "impact", "reverse", "downlift"]
+
+const PERC_LABELS = {
+  conga: "Конга",
+  bongo: "Бонго",
+  tambourine: "Тамбурин",
+  clave: "Клаве",
+  woodblock: "Вудблок",
+}
+const PERC_ROW = { conga: 0, bongo: 1, tambourine: 2, clave: 3, woodblock: 4 }
+const TRANSITION_FX_LABELS = {
+  riser: "Райзер",
+  impact: "Импакт",
+  reverse: "Реверс-тарелка",
+  downlift: "Спадающий свип",
+}
+const TRANSITION_FX_SHORT = {
+  riser: "Riser",
+  impact: "Impact",
+  reverse: "Реверс-тарелка",
+  downlift: "Спадающий свип",
+}
+
+function isDrumLikeTrack(trackId) {
+  return trackId === "drums" || trackId === "perc"
+}
+
+function isFxLikeTrack(trackId) {
+  return trackId === "texture" || trackId === "fx"
+}
+
+function drumKindList(trackId) {
+  return trackId === "perc" ? PERC_KINDS : DRUM_KINDS
+}
+
+function drumLabel(trackId, id) {
+  if (trackId === "perc") return PERC_LABELS[id] || String(id || "удар")
+  return DRUM_LABELS[id] || String(id || "удар")
+}
+
+function fxLabel(trackId, fx) {
+  if (trackId === "fx") return TRANSITION_FX_LABELS[fx] || FX_LABELS[fx] || String(fx || "переход")
+  return FX_LABELS[fx] || TRANSITION_FX_LABELS[fx] || String(fx || "эффект")
+}
+
+function fxShort(trackId, fx) {
+  if (trackId === "fx") return TRANSITION_FX_SHORT[fx] || fxLabel("fx", fx)
+  return FX_SHORT[fx] || FX_LABELS[fx] || TRANSITION_FX_SHORT[fx] || String(fx || "эффект")
+}
+
+/** Допустимые FX-типы для дорожки: fx — только переходы; texture — air/chime/drone + реально присутствующие старые. */
+function fxKindListFor(trackId, clip, extraId) {
+  if (trackId === "fx") return TRANSITION_FX_KINDS.slice()
+  const base = ATMOSPHERE_FX_KINDS.slice()
+  const present = new Set()
+  if (clip && Array.isArray(clip.events)) {
+    for (const ev of clip.events) {
+      if (ev && ev.kind === "fx" && ev.fx) present.add(ev.fx)
+    }
+  }
+  if (extraId) present.add(extraId)
+  const extras = []
+  for (const k of FX_KINDS_V29) if (!base.includes(k) && present.has(k) && !extras.includes(k)) extras.push(k)
+  for (const k of present) if (!base.includes(k) && !extras.includes(k) && !FX_KINDS_V29.includes(k)) extras.push(k)
+  return base.concat(extras)
 }
 
 /* ------------------------------------------------------------------ */
@@ -676,14 +762,56 @@ function buildPatternSvg(events, totalBeats, trackId) {
     svg.append(node)
   }
 
-  if (trackId === "drums") {
+  if (isDrumLikeTrack(trackId)) {
+    // v2.9: drums — 9 строк DRUM_KINDS (снизу вверх), perc — 5 строк PERC_KINDS (сверху вниз).
+    const isPerc = trackId === "perc"
+    const rowMap = isPerc ? PERC_ROW : DRUM_ROW
+    const rowCount = isPerc ? PERC_KINDS.length : 9
     for (let evIndex = 0; evIndex < list.length; evIndex += 1) {
       const ev = list[evIndex]
       if (!ev || ev.kind !== "drum") continue
-      const row = DRUM_ROW[ev.drum] ?? 4
+      const row = rowMap[ev.drum] ?? (isPerc ? 2 : 4)
       const x = xOf(ev.beat)
-      const y = 3 + (8 - row) * ((H - 7) / 9)
-      rect(x, y, 2.4, (H - 8) / 9 * 0.78, 0.4 + 0.6 * clamp(Number(ev.vel) || 0.7, 0, 1), 0.6, evIndex)
+      const y = isPerc ? 3 + row * ((H - 7) / rowCount) : 3 + (rowCount - 1 - row) * ((H - 7) / rowCount)
+      rect(x, y, 2.4, (H - 8) / rowCount * 0.78, 0.4 + 0.6 * clamp(Number(ev.vel) || 0.7, 0, 1), 0.6, evIndex)
+    }
+    return svg
+  }
+
+  if (trackId === "fx") {
+    // v2.9: четыре вида переходов рисуются по-разному.
+    for (let evIndex = 0; evIndex < list.length; evIndex += 1) {
+      const ev = list[evIndex]
+      if (!ev || ev.kind !== "fx") continue
+      const x = xOf(ev.beat)
+      const durW = Math.max(2.2, ((Number(ev.dur) || 0.5) / len) * W)
+      const vel = clamp(Number(ev.vel) || 0.5, 0, 1)
+      if (ev.fx === "riser") {
+        // восходящая полоса: тонкий луч, поднимается к правому краю
+        const bandH = (H - 10) * 0.2
+        for (let k = 0; k < 4; k += 1) {
+          const top = H - 5 - ((k + 1) / 4) * (H - 12)
+          rect(x + (durW * k) / 4, top - bandH / 2, durW / 4, bandH, 0.38 + 0.36 * ((k + 1) / 4) + 0.14 * vel, 1.2, evIndex)
+        }
+      } else if (ev.fx === "impact") {
+        // низкий блок + искра на входе
+        rect(x, H * 0.68, Math.max(3, durW), H * 0.24, 0.6 + 0.4 * vel, 1, evIndex)
+        rect(x + 0.6, 3.5, 2.4, 2.4, 0.65 + 0.35 * vel, 0.6, evIndex)
+      } else if (ev.fx === "reverse") {
+        // нарастающий клин: чем ближе к концу, тем выше и ярче
+        for (let k = 0; k < 4; k += 1) {
+          const h = (H - 10) * (0.18 + 0.72 * ((k + 1) / 4))
+          rect(x + (durW * k) / 4, H - 4 - h, durW / 4, h, 0.32 + 0.55 * ((k + 1) / 4) + 0.1 * vel, 0.8, evIndex)
+        }
+      } else if (ev.fx === "downlift") {
+        // нисходящая полоса: высота и яркость падают к правому краю
+        for (let k = 0; k < 4; k += 1) {
+          const h = (H - 10) * (0.86 - 0.64 * (k / 4))
+          rect(x + (durW * k) / 4, 4, durW / 4, h, 0.64 - 0.42 * (k / 4) + 0.12 * vel, 0.8, evIndex)
+        }
+      } else {
+        rect(x, H * 0.58, durW, H * 0.2, 0.25 + 0.32 * vel, 1.4, evIndex)
+      }
     }
     return svg
   }
@@ -704,6 +832,18 @@ function buildPatternSvg(events, totalBeats, trackId) {
         rect(x, H * 0.56, durW, H * 0.1, 0.34 + 0.4 * vel, 1, evIndex)
       } else if (ev.fx === "impact") {
         rect(x, H * 0.74, Math.max(2.8, durW * 0.6), H * 0.16, 0.55 + 0.45 * vel, 1, evIndex)
+      } else if (ev.fx === "reverse") {
+        // старые проекты: реверс-тарелка в texture остаётся валидной — рисуем нарастающий клин
+        for (let k = 0; k < 4; k += 1) {
+          const h = (H - 10) * (0.18 + 0.7 * ((k + 1) / 4))
+          rect(x + (durW * k) / 4, H - 4 - h, durW / 4, h, 0.32 + 0.5 * ((k + 1) / 4) + 0.1 * vel, 0.8, evIndex)
+        }
+      } else if (ev.fx === "downlift") {
+        // старые проекты: спадающий свип в texture
+        for (let k = 0; k < 4; k += 1) {
+          const h = (H - 10) * (0.8 - 0.58 * (k / 4))
+          rect(x + (durW * k) / 4, 4, durW / 4, h, 0.6 - 0.4 * (k / 4) + 0.12 * vel, 0.8, evIndex)
+        }
       } else if (ev.fx === "drone") {
         rect(x, H * 0.68, durW, H * 0.16, 0.3 + 0.3 * vel, 1.4, evIndex)
       } else {
@@ -973,7 +1113,7 @@ function planEventGroup(project, clipId, indexes, deltaBeat) {
   for (const i of idxs) {
     const ev = clip.events[i]
     if (!ev) continue
-    const dur = clip.trackId === "drums" ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
+    const dur = isDrumLikeTrack(clip.trackId) ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
     minBeat = Math.min(minBeat, Number(ev.beat) || 0)
     maxEnd = Math.max(maxEnd, (Number(ev.beat) || 0) + Math.min(dur, len - (Number(ev.beat) || 0)))
   }
@@ -1595,7 +1735,7 @@ function updateSoundingHighlights() {
         const local = ph - c.startBeat
         const trackId = c.trackId
         c.events.forEach((ev, index) => {
-          const dur = trackId === "drums" ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
+          const dur = isDrumLikeTrack(trackId) ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
           if (local >= Number(ev.beat) - 1e-9 && local < Number(ev.beat) + dur - 1e-9) evPairs.push(`${c.id}:${index}`)
         })
       }
@@ -1641,7 +1781,7 @@ function updateSoundingHighlights() {
     if (local !== null) {
       const trackId = clip.trackId
       clip.events.forEach((ev, index) => {
-        const dur = trackId === "drums" ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
+        const dur = isDrumLikeTrack(trackId) ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
         if (local >= Number(ev.beat) - 1e-9 && local < Number(ev.beat) + dur - 1e-9) active.add(String(index))
       })
       key = Array.from(active).sort((a, b) => Number(a) - Number(b)).join(",")
@@ -2378,7 +2518,7 @@ function handleGenAdd() {
 }
 
 /**
- * «Добавить секцию»: пакет из 6 клипов (по одному на каждую дорожку) на
+ * «Добавить секцию»: пакет из 9 клипов (по одному на каждую дорожку) на
  * текущую позицию playhead с текущими character/bars/seed/density/variation.
  * Удобно догенерировать основу, поставив головку в конец.
  */
@@ -2649,9 +2789,9 @@ function fillInspectorMeta(container, clip) {
 
 function eventSummary(ev, trackId) {
   if (!ev) return ""
-  if (trackId === "drums") return DRUM_LABELS[ev.drum] || String(ev.drum || "удар")
-  if (trackId === "texture") {
-    const name = FX_LABELS[ev.fx] || String(ev.fx || "эффект")
+  if (isDrumLikeTrack(trackId)) return drumLabel(trackId, ev.drum)
+  if (isFxLikeTrack(trackId)) {
+    const name = fxLabel(trackId, ev.fx)
     return ev.fx === "chime" && Number.isFinite(Number(ev.midi)) ? `${name} · ${formatNoteName(ev.midi)}` : name
   }
   return `${formatNoteName(ev.midi)} · длительность ${trim(ev.dur)}`
@@ -2666,28 +2806,31 @@ const EV_HEAD_H = 30          // высота линейки тактов/дол
 const EV_MIN_ROWS = 12
 const EV_MAX_ROWS = 30
 const EV_DEFAULT_VEL = 0.7
-const FX_SHORT = { air: "Air", chime: "Chime", riser: "Riser", impact: "Impact", drone: "Drone" }
-const EV_FX_DEFAULT_DUR = { air: 4, drone: 4, chime: 1, riser: 2, impact: 2 }
+const FX_SHORT = { air: "Air", chime: "Chime", riser: "Riser", impact: "Impact", drone: "Drone", reverse: "Реверс", downlift: "Свип" }
+const EV_FX_DEFAULT_DUR = { air: 4, drone: 4, chime: 1, riser: 2, impact: 2, reverse: 2, downlift: 2 }
 
 function evRowHeight(trackId) {
-  return trackId === "drums" || trackId === "texture" ? 28 : 18
+  return isDrumLikeTrack(trackId) || isFxLikeTrack(trackId) ? 28 : 18
 }
 
 function evBlockHeight(trackId) {
-  return trackId === "drums" ? 20 : trackId === "texture" ? 18 : 13
+  if (isDrumLikeTrack(trackId)) return 20
+  return isFxLikeTrack(trackId) ? 18 : 13
 }
 
 function evTrackKind(trackId) {
-  return trackId === "drums" ? "drum" : trackId === "texture" ? "fx" : "note"
+  if (isDrumLikeTrack(trackId)) return "drum"
+  if (isFxLikeTrack(trackId)) return "fx"
+  return "note"
 }
 
 function eventLongSummary(ev, trackId) {
   const pct = Math.round(clamp(Number(ev.vel) || 0, 0, 1) * 100)
-  if (trackId === "drums") {
-    return `${DRUM_LABELS[ev.drum] || ev.drum} (${ev.drum}) · доля ${trim(ev.beat)} · громкость ${pct}%`
+  if (isDrumLikeTrack(trackId)) {
+    return `${drumLabel(trackId, ev.drum)} (${ev.drum}) · доля ${trim(ev.beat)} · громкость ${pct}%`
   }
-  if (trackId === "texture") {
-    const name = FX_SHORT[ev.fx] || FX_LABELS[ev.fx] || ev.fx
+  if (isFxLikeTrack(trackId)) {
+    const name = fxShort(trackId, ev.fx)
     const note = ev.fx === "chime" && Number.isFinite(Number(ev.midi)) ? ` · ${formatNoteName(ev.midi)}` : ""
     return `${name}${note} · доля ${trim(ev.beat)} · длительность ${trim(ev.dur)} · громкость ${pct}%`
   }
@@ -2696,9 +2839,9 @@ function eventLongSummary(ev, trackId) {
 
 function eventShortName(ev, trackId) {
   if (!ev) return ""
-  if (trackId === "drums") return `${DRUM_LABELS[ev.drum] || ev.drum} (${ev.drum})`
-  if (trackId === "texture") {
-    const name = FX_SHORT[ev.fx] || FX_LABELS[ev.fx] || ev.fx
+  if (isDrumLikeTrack(trackId)) return `${drumLabel(trackId, ev.drum)} (${ev.drum})`
+  if (isFxLikeTrack(trackId)) {
+    const name = fxShort(trackId, ev.fx)
     return ev.fx === "chime" && Number.isFinite(Number(ev.midi)) ? `${name} · ${formatNoteName(ev.midi)}` : name
   }
   return formatNoteName(ev.midi)
@@ -2738,18 +2881,19 @@ function clearEventSelection() {
 function eventRowsModel(clip) {
   const trackId = clip.trackId
   const len = clip.bars * 4
-  if (trackId === "drums") {
+  if (isDrumLikeTrack(trackId)) {
     return {
       kind: "drum",
       len,
-      rows: DRUM_KINDS.map((id, index) => ({ index, id, label: DRUM_LABELS[id] || id })),
+      rows: drumKindList(trackId).map((id, index) => ({ index, id, label: drumLabel(trackId, id) })),
     }
   }
-  if (trackId === "texture") {
+  if (isFxLikeTrack(trackId)) {
+    const ids = fxKindListFor(trackId, clip)
     return {
       kind: "fx",
       len,
-      rows: FX_KINDS.map((id, index) => ({ index, id, label: FX_LABELS[id] || id })),
+      rows: ids.map((id, index) => ({ index, id, label: fxLabel(trackId, id) })),
     }
   }
   const midis = (clip.events || [])
@@ -2761,7 +2905,7 @@ function eventRowsModel(clip) {
     lo = Math.min(...midis) - 2
     hi = Math.max(...midis) + 2
   } else {
-    const defaults = { bass: [36, 60], chords: [48, 76], arp: [60, 96], melody: [60, 96] }
+    const defaults = { bass: [36, 60], chords: [48, 76], keys: [52, 84], arp: [60, 96], melody: [60, 96] }
     const range = defaults[trackId] || [60, 84]
     lo = range[0]
     hi = range[1]
@@ -2795,18 +2939,24 @@ function eventRowsModel(clip) {
 
 function eventRowIndexFor(model, ev, trackId) {
   if (!ev) return -1
-  if (trackId === "drums") return DRUM_KINDS.indexOf(ev.drum)
-  if (trackId === "texture") return FX_KINDS.indexOf(ev.fx)
+  if (model.kind === "drum") {
+    const i = model.rows.findIndex((row) => row.id === ev.drum)
+    return i >= 0 ? i : 0
+  }
+  if (model.kind === "fx") {
+    const i = model.rows.findIndex((row) => row.id === ev.fx)
+    return i >= 0 ? i : 0
+  }
   return model.rows.findIndex((row) => row.midi === Number(ev.midi))
 }
 
 function eventBlockAria(ev, trackId) {
-  if (trackId === "drums") {
-    return `${DRUM_LABELS[ev.drum] || ev.drum} (${ev.drum}), доля ${trim(ev.beat)}; Enter — выбрать, стрелки — двигать, Delete — удалить`
+  if (isDrumLikeTrack(trackId)) {
+    return `${drumLabel(trackId, ev.drum)} (${ev.drum}), доля ${trim(ev.beat)}; Enter — выбрать, стрелки — двигать, Delete — удалить`
   }
-  if (trackId === "texture") {
+  if (isFxLikeTrack(trackId)) {
     const note = ev.fx === "chime" && Number.isFinite(Number(ev.midi)) ? `, ${formatNoteName(ev.midi)}` : ""
-    return `${FX_LABELS[ev.fx] || ev.fx} (${ev.fx})${note}, доля ${trim(ev.beat)}, длительность ${trim(ev.dur)}; Enter — выбрать, стрелки — двигать, Shift+стрелки — длительность, Delete — удалить`
+    return `${fxLabel(trackId, ev.fx)} (${ev.fx})${note}, доля ${trim(ev.beat)}, длительность ${trim(ev.dur)}; Enter — выбрать, стрелки — двигать, Shift+стрелки — длительность, Delete — удалить`
   }
   return `${formatNoteName(ev.midi)}, доля ${trim(ev.beat)}, длительность ${trim(ev.dur)}; Enter — выбрать, стрелки — двигать, Shift+стрелки — длительность, Delete — удалить`
 }
@@ -2822,10 +2972,10 @@ function buildEventBlock(clip, ev, index, model, trackId) {
   const multiSelected = selectedAll && !selected
   const kind = evTrackKind(trackId)
   const left = ev.beat * beatW + 1
-  const width = trackId === "drums" ? EV_STEP_W - 2 : Math.max(EV_STEP_W - 2, ev.dur * beatW - 2)
+  const width = isDrumLikeTrack(trackId) ? EV_STEP_W - 2 : Math.max(EV_STEP_W - 2, Number(ev.dur) * beatW - 2)
   const top = (rowH - blockH) / 2
-  const labelText = trackId === "drums" ? "" : trackId === "texture" ? (FX_LABELS[ev.fx] || ev.fx) : formatNoteName(ev.midi)
-  const showLabel = trackId !== "drums" && width >= 28
+  const labelText = isDrumLikeTrack(trackId) ? "" : isFxLikeTrack(trackId) ? fxLabel(trackId, ev.fx) : formatNoteName(ev.midi)
+  const showLabel = !isDrumLikeTrack(trackId) && width >= 28
   const block = el("div", {
     className: `studio-ev-block${selected ? " is-selected" : multiSelected ? " is-multi-selected" : ""}`,
     "data-testid": "event-block",
@@ -2872,7 +3022,7 @@ function buildEventGrid(clip) {
   const head = el("div", { className: "studio-ev-head" })
   head.append(el("div", {
     className: "studio-ev-corner",
-    textContent: trackId === "drums" ? "Удар" : trackId === "texture" ? "Эффект" : "Нота",
+    textContent: isDrumLikeTrack(trackId) ? "Удар" : trackId === "fx" ? "Переход" : trackId === "texture" ? "Эффект" : "Нота",
   }))
   const ruler = el("div", { className: "studio-ev-ruler", "aria-hidden": "true" })
   for (let bar = 0; bar < clip.bars; bar += 1) {
@@ -2910,7 +3060,7 @@ function buildEventGrid(clip) {
   // Ручка изменения длительности — отдельный элемент сетки (не внутри
   // role=button), только у выбранного note/fx-события; у ударных её нет.
   const sel = getSelectedEvent()
-  if (sel && sel.clip.id === clip.id && trackId !== "drums") {
+  if (sel && sel.clip.id === clip.id && !isDrumLikeTrack(trackId)) {
     const ev = sel.ev
     const rowIndex = Math.max(0, eventRowIndexFor(model, ev, trackId))
     const left = ev.beat * beatW + 1
@@ -3053,18 +3203,20 @@ function buildSelectedEventPanel() {
   card.append(head)
 
   const fields = el("div", { className: "studio-sel-fields" })
-  if (trackId === "drums") {
+  if (isDrumLikeTrack(trackId)) {
+    const isPerc = trackId === "perc"
     const field = el("label", { className: "studio-ev-field" })
     field.append(
-      el("span", { className: "studio-ev-label", textContent: "Тип удара" }),
-      makeSelect("event-drum", "Тип удара выбранного события", DRUM_KINDS.map((id) => [id, DRUM_LABELS[id] || id]), ev.drum),
+      el("span", { className: "studio-ev-label", textContent: isPerc ? "Инструмент" : "Тип удара" }),
+      makeSelect("event-drum", isPerc ? "Инструмент перкуссии выбранного события" : "Тип удара выбранного события", drumKindList(trackId).map((id) => [id, drumLabel(trackId, id)]), ev.drum),
     )
     fields.append(field)
-  } else if (trackId === "texture") {
+  } else if (isFxLikeTrack(trackId)) {
+    const isFx = trackId === "fx"
     const fxField = el("label", { className: "studio-ev-field" })
     fxField.append(
-      el("span", { className: "studio-ev-label", textContent: "Эффект" }),
-      makeSelect("event-fx", "Тип FX выбранного события", FX_KINDS.map((id) => [id, FX_LABELS[id] || id]), ev.fx),
+      el("span", { className: "studio-ev-label", textContent: isFx ? "Переход" : "Эффект" }),
+      makeSelect("event-fx", isFx ? "Тип перехода выбранного события" : "Тип FX выбранного события", fxKindListFor(trackId, clip, ev.fx).map((id) => [id, fxLabel(trackId, id)]), ev.fx),
     )
     fields.append(fxField)
     if (ev.fx === "chime") {
@@ -3100,7 +3252,7 @@ function buildSelectedEventPanel() {
   }))
   fields.append(velField)
 
-  if (trackId !== "drums") {
+  if (!isDrumLikeTrack(trackId)) {
     const durField = el("div", { className: "studio-ev-field studio-sel-dur" })
     const durTop = el("span", { className: "studio-ev-label" })
     durTop.append(document.createTextNode("Длительность"), el("output", { "data-role": "dur-out", textContent: trim(ev.dur) }))
@@ -3949,12 +4101,14 @@ function findAddedEventIndex(oldEvents, newEvents) {
 }
 
 function defaultMelodicDuration(trackId) {
-  return trackId === "chords" ? 2 : 0.5
+  if (trackId === "chords") return 2
+  if (trackId === "keys") return 0.5
+  return 0.5
 }
 
 function defaultCreateDuration(trackId, rowInfo) {
-  if (trackId === "drums") return undefined
-  if (trackId === "texture") return EV_FX_DEFAULT_DUR[rowInfo.id] || 1
+  if (isDrumLikeTrack(trackId)) return undefined
+  if (isFxLikeTrack(trackId)) return EV_FX_DEFAULT_DUR[rowInfo.id] || 1
   return defaultMelodicDuration(trackId)
 }
 
@@ -4023,9 +4177,15 @@ function createEventFromGesture(opts) {
   const len = clip.bars * 4
   const beat = clamp(Math.round(Number(opts.beat) / 0.25) * 0.25, 0, len - 0.25)
   const input = { beat, vel: EV_DEFAULT_VEL }
-  if (trackId === "drums") {
+  if (isDrumLikeTrack(trackId)) {
     input.drum = rowInfo.id
-  } else if (trackId === "texture") {
+  } else if (isFxLikeTrack(trackId)) {
+    // Новые события «Атмосферы» — только air/chime/drone. Старые строки riser/impact/reverse/downlift
+    // остаются видимыми для редактирования уже существующих событий, но не для создания новых.
+    if (trackId === "texture" && !ATMOSPHERE_FX_KINDS.includes(rowInfo.id)) {
+      toast("Новые события «Атмосферы» — только Воздух, Колокольчик и Дрон. Райзеры, импакты, реверс и даунлифт создавай на дорожке «Переходы».", "info")
+      return
+    }
     input.fx = rowInfo.id
     const rawDur = Number(opts.duration) || EV_FX_DEFAULT_DUR[rowInfo.id] || 1
     input.dur = clamp(Math.round(rawDur / 0.25) * 0.25, 0.25, len - beat)
@@ -4208,7 +4368,7 @@ function expectedEventAfterPatch(oldEv, patch, trackId, len) {
   const exp = { ...oldEv }
   const snap = (value) => Math.round(Number(value) / EVENT_SNAP_BEATS) * EVENT_SNAP_BEATS
   if (patch.beat !== undefined) exp.beat = clamp(snap(patch.beat), 0, len - 0.25)
-  if (trackId === "drums") {
+  if (isDrumLikeTrack(trackId)) {
     delete exp.dur
     delete exp.midi
     if (patch.drum !== undefined) exp.drum = patch.drum
@@ -4228,7 +4388,7 @@ function expectedEventAfterPatch(oldEv, patch, trackId, len) {
         exp.midi = 48 + semitone + 24
       }
     }
-    if (trackId === "texture" && exp.fx !== "chime") delete exp.midi
+    if (isFxLikeTrack(trackId) && exp.fx !== "chime") delete exp.midi
   }
   if (patch.vel !== undefined) exp.vel = clamp(Number(patch.vel), 0.05, 1)
   return exp
@@ -4330,10 +4490,10 @@ function handlePanelSelectChange(input) {
   const patch = {}
   let valid = true
   if (testid === "event-drum") {
-    if (DRUM_KINDS.includes(input.value)) patch.drum = input.value
+    if (drumKindList(sel.clip.trackId).includes(input.value)) patch.drum = input.value
     else valid = false
   } else if (testid === "event-fx") {
-    if (FX_KINDS.includes(input.value)) patch.fx = input.value
+    if (fxKindListFor(sel.clip.trackId, sel.clip, sel.ev.fx).includes(input.value)) patch.fx = input.value
     else valid = false
   } else if (testid === "event-note") {
     const n = Number(input.value)
@@ -4405,7 +4565,7 @@ function handleEventDurationStep(delta, opts = {}) {
   const sel = getSelectedEvent()
   if (!sel) return
   const clip = sel.clip
-  if (clip.trackId === "drums") return
+  if (isDrumLikeTrack(clip.trackId)) return
   const len = clip.bars * 4
   const maxDur = Math.max(0.25, Math.round((len - sel.ev.beat) / 0.25) * 0.25)
   const target = clamp(Math.round((Number(sel.ev.dur) + delta) / 0.25) * 0.25, 0.25, maxDur)
@@ -4468,7 +4628,7 @@ function onInspectorPointerDown(event) {
   if (handle) {
     const index = Number(handle.dataset.index)
     const sel = getSelectedEvent()
-    if (!sel || sel.index !== index || trackId === "drums") return
+    if (!sel || sel.index !== index || isDrumLikeTrack(trackId)) return
     event.preventDefault()
     state.evPending = {
       ...base,
@@ -4555,7 +4715,7 @@ function onEventPointerMove(event) {
     if (pending.kind === "create") {
       // Тач: свайп по пустому полотну — это прокрутка сетки, не рисование.
       // Ударные длительности не имеют — перетаскивание пустого не создаёт событие.
-      if (pending.pointerType === "touch" || pending.trackId === "drums") return
+      if (pending.pointerType === "touch" || isDrumLikeTrack(pending.trackId)) return
       beginEventDrag(pending, "create")
       updateEventDrag(state.evDrag)
       return
@@ -4745,7 +4905,7 @@ function updateEventDrag(drag) {
     drag.newDur = steps * 0.25
     if (drag.draftEl) drag.draftEl.style.width = `${Math.max(EV_STEP_W - 2, drag.newDur * beatW - 2)}px`
     const rowInfo = drag.model.rows[drag.rowIndex]
-    const what = drag.trackId === "texture" ? (FX_LABELS[rowInfo.id] || rowInfo.id) : formatNoteName(rowInfo.midi)
+    const what = isFxLikeTrack(drag.trackId) ? fxLabel(drag.trackId, rowInfo.id) : formatNoteName(rowInfo.midi)
     showEvTip(`${what} · доля ${trim(drag.startBeat)} · длительность ${trim(drag.newDur)}`, drag.lastX, drag.lastY)
     return
   }
@@ -4779,13 +4939,13 @@ function updateEventDrag(drag) {
   const dySnap = (newRow - drag.originRow) * drag.rowH
   if (drag.blockEl) {
     drag.blockEl.style.transform = `translate(${dxSnap.toFixed(1)}px, ${dySnap.toFixed(1)}px)`
-    if (drag.trackId !== "drums") drag.blockEl.style.width = `${Math.max(EV_STEP_W - 2, previewDur * beatW - 2)}px`
+    if (!isDrumLikeTrack(drag.trackId)) drag.blockEl.style.width = `${Math.max(EV_STEP_W - 2, previewDur * beatW - 2)}px`
   }
   const rowInfo = drag.model.rows[newRow]
-  const what = drag.trackId === "drums"
-    ? (DRUM_LABELS[rowInfo.id] || rowInfo.id)
-    : drag.trackId === "texture"
-      ? (FX_LABELS[rowInfo.id] || rowInfo.id)
+  const what = isDrumLikeTrack(drag.trackId)
+    ? drumLabel(drag.trackId, rowInfo.id)
+    : isFxLikeTrack(drag.trackId)
+      ? fxLabel(drag.trackId, rowInfo.id)
       : formatNoteName(rowInfo.midi)
   showEvTip(`доля ${trim(newBeat)} · ${what}`, drag.lastX, drag.lastY)
 }
@@ -4868,15 +5028,15 @@ function finishEventDrag(cancelled, event) {
   const rowInfo = drag.model.rows[newRow]
   let patch = null
   let what = ""
-  if (drag.trackId === "drums") {
+  if (isDrumLikeTrack(drag.trackId)) {
     if (newBeat !== drag.originBeat || rowInfo.id !== oldEv.drum) {
       patch = { beat: newBeat, drum: rowInfo.id }
-      what = `${DRUM_LABELS[rowInfo.id] || rowInfo.id} (${rowInfo.id})`
+      what = `${drumLabel(drag.trackId, rowInfo.id)} (${rowInfo.id})`
     }
-  } else if (drag.trackId === "texture") {
+  } else if (isFxLikeTrack(drag.trackId)) {
     if (newBeat !== drag.originBeat || rowInfo.id !== oldEv.fx) {
       patch = { beat: newBeat, fx: rowInfo.id }
-      what = FX_SHORT[rowInfo.id] || FX_LABELS[rowInfo.id] || rowInfo.id
+      what = fxShort(drag.trackId, rowInfo.id)
     }
   } else if (newBeat !== drag.originBeat || rowInfo.midi !== Number(oldEv.midi)) {
     patch = { beat: newBeat, midi: rowInfo.midi }
@@ -4991,7 +5151,7 @@ function handleEventGridKeyDown(event, target, grid) {
   const len = clip.bars * 4
 
   if ((key === "ArrowLeft" || key === "ArrowRight") && event.shiftKey) {
-    if (clip.trackId === "drums") return
+    if (isDrumLikeTrack(clip.trackId)) return
     handleEventDurationStep(key === "ArrowRight" ? 0.25 : -0.25, { focusBlock: true })
     return
   }
@@ -5015,15 +5175,15 @@ function handleEventGridKeyDown(event, target, grid) {
   const rowInfo = model.rows[newRow]
   let patch = null
   let what = ""
-  if (clip.trackId === "drums") {
+  if (isDrumLikeTrack(clip.trackId)) {
     if (rowInfo.id !== ev.drum) {
       patch = { drum: rowInfo.id }
-      what = `${DRUM_LABELS[rowInfo.id] || rowInfo.id} (${rowInfo.id})`
+      what = `${drumLabel(clip.trackId, rowInfo.id)} (${rowInfo.id})`
     }
-  } else if (clip.trackId === "texture") {
+  } else if (isFxLikeTrack(clip.trackId)) {
     if (rowInfo.id !== ev.fx) {
       patch = { fx: rowInfo.id }
-      what = FX_SHORT[rowInfo.id] || FX_LABELS[rowInfo.id] || rowInfo.id
+      what = fxShort(clip.trackId, rowInfo.id)
     }
   } else if (rowInfo.midi !== Number(ev.midi)) {
     patch = { midi: rowInfo.midi }

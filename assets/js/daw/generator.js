@@ -22,8 +22,14 @@ const DEFAULT_MASTER = 0.85
 export const SCORE_EVENT_KINDS = ["note", "drum", "fx"]
 /** Допустимые барабаны. */
 export const DRUM_KINDS = ["kick", "snare", "clap", "rim", "hat", "openhat", "tom", "shaker", "crash"]
-/** Допустимые атмосферные эффекты. */
-export const FX_KINDS = ["air", "chime", "riser", "impact", "drone"]
+/** Перкуссия (второй ритмический слой). */
+export const PERC_KINDS = ["conga", "bongo", "tambourine", "clave", "woodblock"]
+/** Атмосферные эффекты (только дорожка texture). */
+export const ATMOSPHERE_FX_KINDS = ["air", "chime", "drone"]
+/** Переходы/FX (дорожка fx; riser/impact в старых проектах могут быть и в texture). */
+export const TRANSITION_FX_KINDS = ["riser", "impact", "reverse", "downlift"]
+/** Все FX-виды (для валидации событий и UI). */
+export const FX_KINDS = [...ATMOSPHERE_FX_KINDS, ...TRANSITION_FX_KINDS]
 /** Плотность/вариация нового клипа по умолчанию. */
 export const DEFAULT_CLIP_DENSITY = 0.62
 export const DEFAULT_CLIP_VARIATION = 0.45
@@ -357,14 +363,34 @@ export const SECTION_TYPES = {
 
 export const TRACKS = [
   { id: "drums", label: "Ударные", color: "#f2a65a", minEnergy: 0.35, defaultVolume: 0.82 },
+  { id: "perc", label: "Перкуссия", color: "#ffcf5a", minEnergy: 0.48, defaultVolume: 0.58 },
   { id: "bass", label: "Бас", color: "#5aa7ff", minEnergy: 0.2, defaultVolume: 0.78 },
   { id: "chords", label: "Гармония", color: "#b68cff", minEnergy: 0.0, defaultVolume: 0.68 },
+  { id: "keys", label: "Клавишные", color: "#8fb8ff", minEnergy: 0.55, defaultVolume: 0.64 },
   { id: "arp", label: "Арпеджио", color: "#36d6c3", minEnergy: 0.55, defaultVolume: 0.62 },
   { id: "melody", label: "Мелодия", color: "#65d68a", minEnergy: 0.7, defaultVolume: 0.72 },
+  { id: "fx", label: "Переходы", color: "#c9f26e", minEnergy: 0, defaultVolume: 0.62 },
   { id: "texture", label: "Атмосфера", color: "#ff82b2", minEnergy: 0.4, defaultVolume: 0.55 },
 ]
 
 export const TRACK_IDS = TRACKS.map((t) => t.id)
+
+/**
+ * Стилевые палитры (только для студийной основы; v1 и ручное добавление
+ * доступны во всех стилях). perc/keys вне палитры в основе не создаются.
+ * fx — во всех 15 стилях. Остальные дорожки палитрой не ограничены.
+ */
+export const TRACK_STYLES = {
+  perc: ["battle", "festival", "ice", "arcade", "western", "bazaar", "cyber", "tundra"],
+  keys: ["night", "noir", "cavern", "festival", "ice", "arcade", "western", "lullaby", "cyber", "orchestra"],
+  fx: Object.keys(STYLES),
+}
+
+/** Входит ли дорожка в стилевую палитру (для дорожек без палитры — всегда true). */
+export function isTrackInStyle(trackId, style) {
+  const allowed = TRACK_STYLES[trackId]
+  return !allowed || allowed.includes(style)
+}
 
 const TRACK_INDEX = Object.fromEntries(TRACK_IDS.map((id, index) => [id, index]))
 const MIDDLE_TYPES = ["verse", "build", "chorus", "bridge"]
@@ -776,6 +802,8 @@ function makeClipContext(project, trackId, section, clip) {
   const rng = makeRng(
     hashString(`daw:clip-pattern:${styleId}:${trackId}:${section.id}:${bars}:${clip.seed}`)
   )
+  const allSections = Array.isArray(project.sections) && project.sections.length ? project.sections : [section]
+  const sectionIndex = Math.max(0, allSections.findIndex((s) => s && s.id === section.id))
 
   return {
     rng,
@@ -793,6 +821,10 @@ function makeClipContext(project, trackId, section, clip) {
     progression: degreeList,
     chordAt,
     section,
+    sections: allSections,
+    sectionIndex,
+    prevSection: sectionIndex > 0 ? allSections[sectionIndex - 1] : null,
+    nextSection: sectionIndex + 1 < allSections.length ? allSections[sectionIndex + 1] : null,
   }
 }
 
@@ -3089,6 +3121,242 @@ const TEXTURE_STYLES = {
   },
 }
 
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.9: Перкуссия, Клавишные, Переходы/FX
+// ────────────────────────────────────────────────────────────────────────────
+
+const PERC_DEFAULTS = { lead: "conga", second: "tambourine", third: "bongo", alg: "Перкуссия: второй ритм (конга, бонго, тамбурин)" }
+const PERC_STYLES = {
+  battle: { lead: "conga", second: "tambourine", third: "woodblock", alg: "Боевая перкуссия: конга, тамбурин, вудблок" },
+  festival: { lead: "tambourine", second: "conga", third: "bongo", alg: "Фестивальная перкуссия: тамбурин, конга, бонго" },
+  ice: { lead: "clave", second: "tambourine", third: "woodblock", alg: "Ледяная перкуссия: клаве, тамбурин, вудблок" },
+  arcade: { lead: "woodblock", second: "clave", third: "tambourine", alg: "Аркадная перкуссия: вудблок, клаве, тамбурин" },
+  western: { lead: "clave", second: "bongo", third: "conga", alg: "Вестерн-перкуссия: клаве, бонго, конга" },
+  bazaar: { lead: "conga", second: "bongo", third: "clave", alg: "Базарная перкуссия: конга, бонго, клаве" },
+  cyber: { lead: "woodblock", second: "clave", third: "tambourine", alg: "Кибер-перкуссия: вудблок, клаве, тамбурин" },
+  tundra: { lead: "tambourine", second: "clave", third: "woodblock", alg: "Северная перкуссия: тамбурин, клаве, вудблок" },
+}
+
+/**
+ * Перкуссия: второй ритмический слой (kind:"drum", drum ∈ PERC_KINDS, dur .25).
+ * В полном контексте intro/outro молчат; куплет — разреженно; build/chorus —
+ * плотные синкопы + второй слой. В одиночном/превью-контексте (addGeneratedClip/
+ * addGeneratedSection) паттерн есть для любого character. Плотность монотонна
+ * (все броски rng постоянны), variation меняет акценты/громкость.
+ */
+function buildPerc(g) {
+  const { rng, bars, density, variation, type, style } = g
+  const total = g.totalBeats
+  const standalone = !Array.isArray(g.sections) || g.sections.length <= 1 || (g.section && g.section.id === "preview")
+  const isQuiet = type === "intro" || type === "outro"
+  const isVerse = type === "verse"
+  const isChorus = type === "chorus"
+  const isBuild = type === "build"
+  const prof = PERC_STYLES[style] || PERC_DEFAULTS
+  const events = []
+  const add = (drum, beat, vel) => events.push({ kind: "drum", beat: r3(clamp(beat, 0, total - 0.25)), dur: 0.25, drum, vel: r3(clamp(vel, 0.05, 1)) })
+  const opt = (p, drum, beat, base, spread) => {
+    const roll = rng()
+    const u = rng()
+    if (roll < p) add(drum, beat, base + u * spread)
+  }
+  if (isQuiet && !standalone) {
+    return {
+      events,
+      info: {
+        algorithm: prof.alg,
+        summary: "Перкуссия молчит во вступлении/финале: второй ритм вступает с куплета/разгона. Всего 0 событий.",
+      },
+    }
+  }
+  for (let bar = 0; bar < bars; bar += 1) {
+    const b = bar * 4
+    if (isVerse) {
+      add(prof.lead, b + 1.5, 0.44 + variation * 0.08)
+      add(prof.second, b + 3, 0.36 + variation * 0.08)
+      if (rng() < 0.3 + density * 0.35) add(prof.third, b + 2.5, 0.3 + variation * 0.06)
+      if (rng() < 0.2 + density * 0.3) add(prof.lead, b + 2.75, 0.32 + variation * 0.06)
+    } else {
+      add(prof.lead, b + 1.5, 0.56 + variation * 0.08)
+      add(prof.lead, b + 2.5, 0.48 + variation * 0.08)
+      add(prof.lead, b + 3.25, 0.52 + variation * 0.08)
+      add(prof.second, b + 1, 0.38 + variation * 0.05)
+      add(prof.second, b + 3, 0.42 + variation * 0.05)
+      if (isChorus) add(prof.lead, b + 0.5, 0.46 + variation * 0.05)
+      opt(density * 0.55, prof.lead, b + 0.75, 0.34, 0.08)
+      opt(0.2 + density * 0.45, prof.second, b + 2, 0.3, 0.08)
+      opt(0.15 + density * 0.4, prof.third, b + 3.5, 0.3, 0.08)
+      opt(0.1 + density * 0.35, prof.third, b + 1.75, 0.26, 0.08)
+      if (rng() < 0.18 + variation * 0.35) add(prof.second, b + 2.75, 0.34 + variation * 0.05)
+      if (isBuild) {
+        for (const step of [0.25, 0.5, 1, 1.75]) opt(0.2 + density * 0.4, prof.lead, b + step, 0.32, 0.08)
+      }
+      if (isChorus) {
+        opt(0.25 + density * 0.35, "tambourine", b + 2.5, 0.32, 0.08)
+        opt(0.2 + variation * 0.3, prof.third, b + 0.25, 0.28, 0.06)
+      }
+    }
+  }
+  const kinds = [...new Set([prof.lead, prof.second, prof.third])]
+  return {
+    events,
+    info: {
+      algorithm: prof.alg,
+      summary: `Второй ритм (${kinds.join(", ")}): ${isVerse ? "разреженно в куплете" : "плотные синкопы разгона/припева"}. Событий: ${events.length}; плотность ${fmt2(density)} добавляет 16-е, вариация ${fmt2(variation)} — акценты.`,
+    },
+  }
+}
+
+const KEYS_DEFAULTS = { steps: [0, 2], dur: 0.7, notes: 3, seventh: false, ninth: false, alg: "Клавишные: ритмичные аккорды" }
+const KEYS_STYLES = {
+  night: { steps: [0, 2], dur: 0.7, notes: 3, seventh: false, alg: "Ночные синт-клавиши: блок-аккорды 8-ми" },
+  noir: { steps: [0, 1.5, 2.5], dur: 0.55, notes: 3, seventh: true, alg: "Нуар Rhodes: мягкие аккорды с синкопой" },
+  cavern: { steps: [0, 2.5], dur: 1.3, notes: 3, seventh: true, alg: "Пещерный орган: протяжные аккорды" },
+  festival: { steps: [0, 1.5, 2, 3.5], dur: 0.42, notes: 3, seventh: false, alg: "Фестивальное пианино: упругие аккорды" },
+  ice: { steps: [0, 1, 2, 3], dur: 0.36, notes: 2, seventh: false, alg: "Стеклянные клавиши: кристальные стаккато" },
+  arcade: { steps: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], dur: 0.22, notes: 2, seventh: false, alg: "Аркадные square-клавиши: стаккато 16-х" },
+  western: { steps: [0, 1, 2.5, 3], dur: 0.36, notes: 3, seventh: true, alg: "Хонки-тонк пианино: бойкие аккорды" },
+  lullaby: { steps: [0, 2], dur: 1.2, notes: 2, seventh: false, alg: "Колыбельная celesta: редкие переливы" },
+  cyber: { steps: [0, 0.75, 1.5, 2.25, 3], dur: 0.3, notes: 2, seventh: true, alg: "Кибер-clav: рубленые аккорды" },
+  orchestra: { steps: [0, 2], dur: 1.1, notes: 4, seventh: true, ninth: true, alg: "Оркестровые клавиши/чембало: широкие аккорды" },
+}
+
+/**
+ * Клавишные: ритмическая гармония (kind:"note"). Аккорды/стаккато/фигурации
+ * из тонов аккорда секции (root/third/fifth + 7/9 по стилю), регистр 48–88,
+ * без bass-регистра; в build/chorus плотнее, в тихих/bridge — легче; не пэд.
+ * Все midi — тоны текущего аккорда (в ладу); плотность монотонна, variation
+ * меняет громкость/акценты (события различимы).
+ */
+function buildKeys(g) {
+  const { rng, bars, density, variation, type, style } = g
+  const total = g.totalBeats
+  const prof = KEYS_STYLES[style] || KEYS_DEFAULTS
+  const isChorus = type === "chorus"
+  const isBuild = type === "build"
+  const isQuiet = type === "intro" || type === "outro"
+  const isBridge = type === "bridge"
+  const events = []
+  const extraSteps = [0.5, 1, 1.5, 2.5, 3, 3.5]
+  // Все броски для «дополнительных» долей делаем заранее (поток rng не зависит от density) —
+  // так высокая плотность гарантированно даёт надмножество событий низкой.
+  const extraRolls = []
+  for (let bar = 0; bar < bars; bar += 1) {
+    extraRolls.push(extraSteps.map(() => ({ roll: rng(), u: rng() })))
+  }
+  for (let bar = 0; bar < bars; bar += 1) {
+    const chord = g.chordAt(bar)
+    const notes = [chord.root + 12, chord.notes[1] + 12, chord.notes[2] + 12]
+    if (prof.seventh && Number.isFinite(chord.seventh)) notes.push(chord.seventh + 12)
+    if (prof.ninth && Number.isFinite(chord.ninth)) notes.push(chord.ninth + 12)
+    const baseSteps = isQuiet ? prof.steps.slice(0, 1) : isBridge ? prof.steps.slice(0, 2) : prof.steps
+    const hits = baseSteps.map((st) => ({ step: st, vel: (isChorus ? 0.62 : isBuild ? 0.58 : isQuiet ? 0.38 : 0.5) + variation * 0.08 }))
+    for (let ei = 0; ei < extraSteps.length; ei += 1) {
+      const st = extraSteps[ei]
+      if (baseSteps.includes(st)) continue
+      const { roll, u } = extraRolls[bar][ei]
+      if (roll < (isQuiet ? 0.02 : 0.05) + density * (isChorus ? 0.45 : isBuild ? 0.4 : 0.28)) {
+        hits.push({ step: st, vel: 0.36 + u * 0.16 + variation * 0.06 })
+      }
+    }
+    for (const hit of hits) {
+      if (hit.step >= 4) continue
+      const beat = r3(bar * 4 + hit.step)
+      const dur = r3(Math.min(prof.dur, total - beat, 2))
+      if (dur <= 0.05) continue
+      let want = isQuiet || isBridge ? Math.min(2, prof.notes ?? 3) : prof.notes ?? 3
+      // Плотность добавляет голоса (следующий тон аккорда / октавное удвоение корня),
+      // поэтому даже на «полных» ритмах (arcade) высокая плотность богаче низкой.
+      if (!(isQuiet || isBridge)) {
+        if (density > 0.55 && want < 4) want += 1
+        if (density > 0.85 && want < 4) want += 1
+      }
+      const wantClamped = Math.max(1, Math.min(4, want))
+      const picked = notes.slice(0, Math.min(notes.length, wantClamped))
+      while (picked.length < wantClamped) picked.push(clamp(notes[0] + 12, 48, 88))
+      for (const m of picked) {
+        events.push({
+          kind: "note",
+          beat,
+          dur,
+          midi: clamp(Math.round(m), 48, 88),
+          vel: r3(clamp(hit.vel - 0.02 + rng() * 0.04, 0.05, 1)),
+        })
+      }
+    }
+  }
+  events.sort((a, b) => a.beat - b.beat || a.midi - b.midi)
+  return {
+    events,
+    info: {
+      algorithm: prof.alg,
+      summary: `Ритмическая гармония: ${isChorus ? "плотные" : isBuild ? "нарастающие" : isQuiet || isBridge ? "лёгкие" : "поддерживающие"} аккорды/стаккато из тонов аккорда, регистр 48–88, без пэда. Событий: ${events.length}; плотность ${fmt2(density)} добавляет доли, вариация ${fmt2(variation)} — акценты и громкость.`,
+    },
+  }
+}
+
+/**
+ * Переходы/FX (form-aware): riser — в конце build; impact — в начале chorus,
+ * если вход не из chorus (build/bridge/verse/intro/холодный старт); reverse —
+ * в конце bridge/verse/intro перед chorus/build; downlift — после chorus
+ * (в начале verse/bridge/outro) и в финале. Не более 1–2 событий на секцию,
+ * обычно 2–6 на основу. В одиночном/превью-контексте (addGeneratedClip/
+ * addGeneratedSection/превью) гарантирует ≥1 событие для любого character.
+ * vel 0.5–0.9; fx ∈ TRANSITION_FX_KINDS; beat+dur ≤ bars*4.
+ */
+function buildFx(g) {
+  const { rng, bars, variation, type } = g
+  const total = g.totalBeats
+  const standalone = !Array.isArray(g.sections) || g.sections.length <= 1 || (g.section && g.section.id === "preview")
+  const prevType = g.prevSection && g.prevSection.type ? g.prevSection.type : null
+  const nextType = g.nextSection && g.nextSection.type ? g.nextSection.type : null
+  const events = []
+  const add = (beat, dur, fx, vel) => {
+    const b = clamp(beat, 0, Math.max(0, total - 0.25))
+    const d = r3(Math.min(Math.max(0.25, dur), total - b))
+    if (d <= 0.05) return
+    events.push({ kind: "fx", beat: r3(b), dur: d, fx, vel: r3(clamp(vel, 0.5, 0.9)) })
+  }
+  const baseVel = 0.56 + variation * 0.18 + (type === "chorus" ? 0.06 : 0)
+  if (standalone) {
+    if (type === "build") add(total - Math.min(2, total), Math.min(2, total), "riser", baseVel + 0.14)
+    else if (type === "chorus") add(0, 0.625, "impact", baseVel + 0.14)
+    else if (type === "bridge") add(total - Math.min(2, total), Math.min(2, total), "reverse", baseVel)
+    else if (type === "intro") add(total - Math.min(1.5, total), Math.min(1.5, total), "reverse", baseVel)
+    else if (type === "outro") add(0, Math.min(2, total), "downlift", baseVel)
+    else add(total - Math.min(1.5, total), Math.min(1.5, total), "reverse", baseVel)
+    return {
+      events,
+      info: { algorithm: "FX-переход (одиночная секция)", summary: `Переход для секции «${type}»: ${events.map((e) => e.fx).join(", ") || "—"} на границе. Событий: ${events.length}.` },
+    }
+  }
+  if (type === "build") {
+    const dur = total >= 16 && variation > 0.5 ? 4 : 2
+    add(total - Math.min(dur, total), Math.min(dur, total), "riser", baseVel + 0.14)
+  } else if (type === "chorus") {
+    if (prevType !== "chorus") add(0, 0.625, "impact", baseVel + 0.14)
+  } else if (type === "bridge") {
+    if (nextType === "chorus" || nextType === "build") add(total - Math.min(2, total), Math.min(2, total), "reverse", baseVel)
+    else if (prevType === "chorus") add(0, Math.min(2, total), "downlift", baseVel)
+  } else if (type === "verse") {
+    if (prevType === "chorus") add(0, 1.5, "downlift", baseVel)
+    else if (nextType === "build" || nextType === "chorus") add(total - 1.5, 1.5, "reverse", baseVel)
+  } else if (type === "intro") {
+    if (nextType === "build" || nextType === "chorus" || nextType === "verse") add(total - 1.5, 1.5, "reverse", baseVel)
+  } else if (type === "outro") {
+    if (prevType === "chorus") add(0, Math.min(2, total), "downlift", baseVel)
+    else if (rng() < 0.6) add(total - Math.min(1.5, total), Math.min(1.5, total), "reverse", baseVel)
+    else add(0, Math.min(2, total), "downlift", baseVel)
+  }
+  return {
+    events,
+    info: {
+      algorithm: "FX-переходы по форме: riser → chorus, impact на входе, reverse/downlift на границах",
+      summary: `Переходы на границах секций (${type}): ${events.map((e) => e.fx).join(", ") || "без событий — тихий стык"}. Событий: ${events.length}; vel 0.5–0.9; не более 1–2 на секцию.`,
+    },
+  }
+}
+
 function buildTexture(g) {
   const { rng, bars, density, variation, type, tonic, steps, style } = g
   const tp = TEXTURE_STYLES[style] || TEXTURE_DEFAULTS
@@ -3139,39 +3407,12 @@ function buildTexture(g) {
     chimeCount += 1
   }
 
-  // Riser — только в конце «Разгона»; impact — только в начале припева.
-  let riserText = ""
-  if (isBuild) {
-    const dur = variation > 0.55 && total >= 16 ? 4 : 2
-    events.push({
-      kind: "fx",
-      beat: r3(total - dur),
-      dur,
-      fx: "riser",
-      vel: r3(clamp(0.34 + variation * 0.1 + rng() * 0.05, 0.2, 0.55)),
-    })
-    riserText = " В конце разгона — riser."
-  }
-  if (isChorus) {
-    events.push({
-      kind: "fx",
-      beat: 0,
-      dur: 2,
-      fx: "impact",
-      vel: r3(clamp(0.47 + rng() * 0.06, 0.2, 0.55)),
-    })
-    riserText = " В начале припева — impact."
-  }
-
+  // v2.9: texture — только air/chime/drone; riser/impact/reverse/downlift ушли в дорожку fx.
   const algorithm = tp.name
-    ? `${tp.name}${isBuild ? " · в конце разгона riser" : isChorus ? " · в начале припева impact" : ""}`
-    : isBuild
-      ? "Атмосфера: дрон, воздух, колокольчики и riser"
-      : isChorus
-        ? "Атмосфера: дрон, воздух, колокольчики и impact"
-        : "Атмосфера: дрон, воздух и редкие колокольчики"
+    ? `${tp.name} · только пэд, воздух и колокольчики`
+    : "Атмосфера: дрон, воздух и редкие колокольчики"
   const summary =
-    `Дрон и «воздух» звучат всю секцию (${total} долей); колокольчиков в ладу: ${chimeCount}.${riserText} ` +
+    `Дрон и «воздух» звучат всю секцию (${total} долей); колокольчиков в ладу: ${chimeCount}. ` +
     `Плотность ${fmt2(density)} и вариация ${fmt2(variation)} меняют число украшений. Всего ${events.length} событий, vel 0.2–0.55.`
   return { events, info: { algorithm, summary } }
 }
@@ -3217,17 +3458,26 @@ export function generateClip(project, trackId, sectionId) {
     case "drums":
       result = buildDrums(g)
       break
+    case "perc":
+      result = buildPerc(g)
+      break
     case "bass":
       result = buildBass(g)
       break
     case "chords":
       result = buildChords(g)
       break
+    case "keys":
+      result = buildKeys(g)
+      break
     case "arp":
       result = buildArp(g)
       break
     case "melody":
       result = buildMelody(g)
+      break
+    case "fx":
+      result = buildFx(g)
       break
     default:
       result = buildTexture(g)

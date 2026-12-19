@@ -22,7 +22,12 @@ import {
   TRACK_IDS,
   SCORE_EVENT_KINDS,
   DRUM_KINDS,
+  PERC_KINDS,
   FX_KINDS,
+  ATMOSPHERE_FX_KINDS,
+  TRANSITION_FX_KINDS,
+  TRACK_STYLES,
+  isTrackInStyle,
   DEFAULT_CLIP_DENSITY,
   DEFAULT_CLIP_VARIATION,
   noteName,
@@ -185,7 +190,8 @@ function assertClipShape(project, section, trackId, result, tag) {
 
   const endBeat = section.bars * 4
   const events = result.events
-  assert.ok(events.length > 0, `${tag}: пустой клип`)
+  const allowsEmpty = trackId === "fx" || (trackId === "perc" && (section.type === "intro" || section.type === "outro"))
+  if (!allowsEmpty) assert.ok(events.length > 0, `${tag}: пустой клип`)
   const scalePcs = scalePcsOf(project)
 
   for (const event of events) {
@@ -198,6 +204,18 @@ function assertClipShape(project, section, trackId, result, tag) {
       assert.equal(event.kind, "drum", `${tag}: kind`)
       assert.ok(DRUM_KINDS.includes(event.drum), `${tag}: барабан ${event.drum}`)
       assert.deepEqual(Object.keys(event).sort(), ["beat", "drum", "kind", "vel"], `${tag}: поля drum`)
+    } else if (trackId === "perc") {
+      assert.equal(event.kind, "drum", `${tag}: kind`)
+      assert.ok(PERC_KINDS.includes(event.drum), `${tag}: перкуссия ${event.drum}`)
+      assert.equal(event.dur, 0.25, `${tag}: perc dur`)
+      assert.deepEqual(Object.keys(event).sort(), ["beat", "drum", "dur", "kind", "vel"], `${tag}: поля perc`)
+    } else if (trackId === "fx") {
+      assert.equal(event.kind, "fx", `${tag}: kind`)
+      assert.ok(TRANSITION_FX_KINDS.includes(event.fx), `${tag}: переход ${event.fx}`)
+      assert.ok(Number.isFinite(event.dur) && event.dur > 0, `${tag}: dur ${event.dur}`)
+      assert.ok(event.beat + event.dur <= endBeat + 1e-9, `${tag}: fx ${event.fx} выходит за секцию`)
+      assert.ok(event.vel >= 0.5 - 1e-9 && event.vel <= 0.9 + 1e-9, `${tag}: fx vel ${event.vel} вне 0.5–0.9`)
+      assert.deepEqual(Object.keys(event).sort(), ["beat", "dur", "fx", "kind", "vel"], `${tag}: поля fx`)
     } else if (trackId === "texture") {
       assert.equal(event.kind, "fx", `${tag}: kind`)
       assert.ok(FX_KINDS.includes(event.fx), `${tag}: fx ${event.fx}`)
@@ -216,7 +234,11 @@ function assertClipShape(project, section, trackId, result, tag) {
     } else {
       assert.equal(event.kind, "note", `${tag}: kind`)
       assert.ok(Number.isInteger(event.midi), `${tag}: midi ${event.midi} не целое`)
-      assert.ok(event.midi >= 24 && event.midi <= 96, `${tag}: midi ${event.midi} вне 24..96`)
+      if (trackId === "keys") {
+        assert.ok(event.midi >= 48 && event.midi <= 88, `${tag}: keys midi ${event.midi} вне 48..88`)
+      } else {
+        assert.ok(event.midi >= 24 && event.midi <= 96, `${tag}: midi ${event.midi} вне 24..96`)
+      }
       assert.ok(Number.isFinite(event.dur) && event.dur > 0, `${tag}: dur ${event.dur}`)
       assert.ok(event.beat + event.dur <= endBeat + 1e-9, `${tag}: нота выходит за секцию (${event.beat}+${event.dur} > ${endBeat})`)
       assert.deepEqual(Object.keys(event).sort(), ["beat", "dur", "kind", "midi", "vel"], `${tag}: поля note`)
@@ -259,6 +281,9 @@ function assertHarmony(project, section, trackId, events, tag) {
       if (Math.abs(event.beat - Math.round(event.beat)) < 1e-9) {
         assert.ok(chord.pcs.has(pc(event.midi)), `${tag}: мелодия на доле ${event.beat} (${noteName(event.midi)}) не тон аккорда`)
       }
+    } else if (trackId === "keys") {
+      assert.ok(event.midi >= 48 && event.midi <= 88, `${tag}: клавишные ${event.midi} вне 48..88`)
+      assert.ok(allowedChordPcs(project, chord).has(pc(event.midi)), `${tag}: клавишные ${noteName(event.midi)} не в аккорде (такт ${bar})`)
     }
   }
 
@@ -319,7 +344,7 @@ function findProject(predicate, { style = "night", forms = ["classic", "wave", "
 //  Константы и теория
 // ────────────────────────────────────────────────────────────────────────────
 
-test("константы: 15 тембров, 7 тональностей, 5 ладов, 9 форм, 6 дорожек", () => {
+test("константы: 15 тембров, 7 тональностей, 5 ладов, 9 форм, 9 дорожек", () => {
   assert.deepEqual(Object.keys(STYLES), [
     "night", "forest", "battle", "cosmos", "noir", "cavern", "festival", "tundra",
     "ice", "arcade", "western", "bazaar", "lullaby", "cyber", "orchestra",
@@ -438,16 +463,24 @@ test("константы: 15 тембров, 7 тональностей, 5 ла�
     for (const bars of spec.bars) assert.ok([2, 4, 8].includes(bars))
   }
 
-  assert.equal(TRACKS.length, 6)
-  assert.deepEqual(TRACK_IDS, ["drums", "bass", "chords", "arp", "melody", "texture"])
+  assert.equal(TRACKS.length, 9)
+  assert.deepEqual(TRACK_IDS, ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"])
   assert.deepEqual(TRACKS.map((t) => t.id), TRACK_IDS)
   assert.deepEqual(
     Object.fromEntries(TRACKS.map((t) => [t.id, t.minEnergy])),
-    { drums: 0.35, bass: 0.2, chords: 0, arp: 0.55, melody: 0.7, texture: 0.4 }
+    { drums: 0.35, perc: 0.48, bass: 0.2, chords: 0, keys: 0.55, arp: 0.55, melody: 0.7, fx: 0, texture: 0.4 }
   )
   assert.deepEqual(
     Object.fromEntries(TRACKS.map((t) => [t.id, t.defaultVolume])),
-    { drums: 0.82, bass: 0.78, chords: 0.68, arp: 0.62, melody: 0.72, texture: 0.55 }
+    { drums: 0.82, perc: 0.58, bass: 0.78, chords: 0.68, keys: 0.64, arp: 0.62, melody: 0.72, fx: 0.62, texture: 0.55 }
+  )
+  assert.deepEqual(
+    Object.fromEntries(TRACKS.map((t) => [t.id, t.color])),
+    { drums: "#f2a65a", perc: "#ffcf5a", bass: "#5aa7ff", chords: "#b68cff", keys: "#8fb8ff", arp: "#36d6c3", melody: "#65d68a", fx: "#c9f26e", texture: "#ff82b2" }
+  )
+  assert.deepEqual(
+    Object.fromEntries(TRACKS.map((t) => [t.id, t.label])),
+    { drums: "Ударные", perc: "Перкуссия", bass: "Бас", chords: "Гармония", keys: "Клавишные", arp: "Арпеджио", melody: "Мелодия", fx: "Переходы", texture: "Атмосфера" }
   )
   for (const track of TRACKS) {
     assert.ok(track.label.length > 1, `${track.id}: label`)
@@ -455,14 +488,28 @@ test("константы: 15 тембров, 7 тональностей, 5 ла�
   }
   assert.deepEqual(SCORE_EVENT_KINDS, ["note", "drum", "fx"])
   assert.deepEqual(DRUM_KINDS, ["kick", "snare", "clap", "rim", "hat", "openhat", "tom", "shaker", "crash"])
-  assert.deepEqual(FX_KINDS, ["air", "chime", "riser", "impact", "drone"])
+  assert.deepEqual(PERC_KINDS, ["conga", "bongo", "tambourine", "clave", "woodblock"])
+  assert.deepEqual(ATMOSPHERE_FX_KINDS, ["air", "chime", "drone"])
+  assert.deepEqual(TRANSITION_FX_KINDS, ["riser", "impact", "reverse", "downlift"])
+  assert.deepEqual(FX_KINDS, ["air", "chime", "drone", "riser", "impact", "reverse", "downlift"])
+  // Стилевые палитры: perc — 8 стилей, keys — 10, fx — все 15; остальные — без ограничений.
+  assert.deepEqual(TRACK_STYLES.perc, ["battle", "festival", "ice", "arcade", "western", "bazaar", "cyber", "tundra"])
+  assert.deepEqual(TRACK_STYLES.keys, ["night", "noir", "cavern", "festival", "ice", "arcade", "western", "lullaby", "cyber", "orchestra"])
+  assert.equal(TRACK_STYLES.fx.length, 15)
+  assert.equal(isTrackInStyle("perc", "night"), false)
+  assert.equal(isTrackInStyle("perc", "battle"), true)
+  assert.equal(isTrackInStyle("keys", "night"), true)
+  assert.equal(isTrackInStyle("keys", "battle"), false)
+  assert.equal(isTrackInStyle("fx", "orchestra"), true)
+  assert.equal(isTrackInStyle("drums", "any-style"), true)
+  assert.equal(isTrackInStyle("texture", "night"), true)
   assert.equal(DEFAULT_CLIP_DENSITY, 0.62)
   assert.equal(DEFAULT_CLIP_VARIATION, 0.45)
   assert.equal(STORAGE_KEY, "iteration8:daw:v1")
   assert.equal(getTrack("bass").label, "Бас")
   assert.equal(getTrack("nope"), null)
   assert.deepEqual(defaultMix(), {
-    volumes: { drums: 0.82, bass: 0.78, chords: 0.68, arp: 0.62, melody: 0.72, texture: 0.55 },
+    volumes: { drums: 0.82, perc: 0.58, bass: 0.78, chords: 0.68, keys: 0.64, arp: 0.62, melody: 0.72, fx: 0.62, texture: 0.55 },
     muted: [],
     solo: [],
     master: 0.85,
@@ -815,7 +862,12 @@ test("generateClip: детерминирован; info содержит алго
     const before = generateClip(base, trackId, chorus.id).events
     const changed = setClipParams(base, trackId, chorus.id, { seed: 424242 })
     const after = generateClip(changed, trackId, chorus.id).events
-    assert.notDeepEqual(after, before, `${trackId}: смена сида должна менять паттерн`)
+    if (trackId === "fx") {
+      // v2.9: переходы form-aware и от сида клипа не зависят (только от секции/соседей/вариации).
+      assert.deepEqual(after, before, "fx: смена сида клипа не меняет переход")
+    } else {
+      assert.notDeepEqual(after, before, `${trackId}: смена сида должна менять паттерн`)
+    }
     for (const other of TRACK_IDS) {
       if (other === trackId) continue
       assert.deepEqual(
@@ -847,7 +899,11 @@ test("generateClip: разные сиды дают заметно разные �
         const events = generateClip(project, trackId, chorus.id).events
         signatures.add(JSON.stringify(events.map((e) => [e.beat, e.dur, e.midi ?? e.drum ?? e.fx, e.vel])))
       }
-      assert.ok(signatures.size >= 10, `${style}/${trackId}: различных паттернов ${signatures.size}/12`)
+      if (trackId === "fx") {
+        assert.ok(signatures.size >= 1, `${style}/fx: переходы детерминированы формой`)
+      } else {
+        assert.ok(signatures.size >= 10, `${style}/${trackId}: различных паттернов ${signatures.size}/12`)
+      }
     }
   }
 })
@@ -864,18 +920,20 @@ test("generateClip не фильтрует по энергии: паттерн �
   const project = createProject({ seed: 4821 })
   const intro = project.sections[0]
   assert.ok(intro.energy < 0.35, "во вступлении барабаны должны спать")
+  // v2.9: перкуссия молчит в intro/outro, fx может быть пустым на тихом стыке — это нормально.
+  const mayBeEmpty = (trackId) => trackId === "perc" || trackId === "fx"
   for (const trackId of TRACK_IDS) {
-    assert.ok(generateClip(project, trackId, intro.id).events.length > 0, `пустой клип ${trackId} во вступлении`)
+    if (!mayBeEmpty(trackId)) assert.ok(generateClip(project, trackId, intro.id).events.length > 0, `пустой клип ${trackId} во вступлении`)
   }
   const silent = setSectionParams(project, intro.id, { energy: 0 })
   for (const trackId of TRACK_IDS) {
-    assert.ok(generateClip(silent, trackId, intro.id).events.length > 0, `при энергии 0 клип ${trackId} не должен исчезать`)
+    if (!mayBeEmpty(trackId)) assert.ok(generateClip(silent, trackId, intro.id).events.length > 0, `при энергии 0 клип ${trackId} не должен исчезать`)
   }
   const score = compileScore(silent)
-  assert.deepEqual(score.sections[0].activeTracks, ["chords"])
+  assert.deepEqual(score.sections[0].activeTracks, ["chords", "fx"])
   const introEvents = score.events.filter((e) => e.sectionId === intro.id)
   assert.ok(introEvents.length > 0)
-  assert.ok(introEvents.every((e) => e.track === "chords"))
+  assert.ok(introEvents.every((e) => e.track === "chords" || e.track === "fx"))
 })
 
 test("ударные: стилевые грувы — night, forest, battle", () => {
@@ -970,8 +1028,8 @@ test("ударные: build нарастает снейр-роллом, chorus �
     const roll = generateClip(project, "drums", build.id).events.filter((e) => e.drum === "snare" && e.beat >= endBeat - 2 && e.beat < endBeat)
     assert.ok(roll.length >= 7, `${style}: в build мало снейров в последних 2 долях (${roll.length})`)
     assert.ok(
-      generateClip(project, "texture", build.id).events.some((e) => e.fx === "riser"),
-      `${style}: в build нет riser`
+      generateClip(project, "fx", build.id).events.some((e) => e.fx === "riser"),
+      `${style}: в build нет riser (теперь на дорожке fx)`
     )
   }
 
@@ -1106,7 +1164,7 @@ test("мелодия: диапазон, лад, сильные доли — то
   assert.ok(algorithmFor(8).includes("A → A′ → B → A″"), `8 тактов: ${algorithmFor(8)}`)
 })
 
-test("атмосфера: дрон и воздух на всю секцию, chime в ладу, riser/impact по месту, vel 0.2–0.55", () => {
+test("атмосфера: дрон и воздух на всю секцию, chime в ладу, только air/chime/drone, vel 0.2–0.55", () => {
   for (const style of STYLE_IDS) {
     for (const form of FORM_IDS) {
       for (const seed of [42, 4821, 999999]) {
@@ -1130,23 +1188,8 @@ test("атмосфера: дрон и воздух на всю секцию, chi
           assert.ok(chimes.length <= 6, `${tag}: chime должны быть редкими (${chimes.length})`)
           for (const chime of chimes) assert.ok(pc(chime.midi) >= 0 && scalePcsOf(project).has(pc(chime.midi)))
 
-          const risers = events.filter((e) => e.fx === "riser")
-          const impacts = events.filter((e) => e.fx === "impact")
-          if (section.type === "build") {
-            assert.ok(risers.length >= 1, `${tag}: в build нет riser`)
-            for (const riser of risers) {
-              assert.ok(Math.abs(riser.beat + riser.dur - endBeat) < 1e-9, `${tag}: riser не заканчивается на границе секции`)
-              assert.ok([2, 4].includes(riser.dur), `${tag}: длительность riser ${riser.dur}`)
-            }
-          } else {
-            assert.equal(risers.length, 0, `${tag}: riser не в build`)
-          }
-          if (section.type === "chorus") {
-            assert.ok(impacts.length >= 1, `${tag}: в chorus нет impact`)
-            assert.ok(impacts.some((e) => e.beat === 0), `${tag}: impact не в начале припева`)
-          } else {
-            assert.equal(impacts.length, 0, `${tag}: impact не в chorus`)
-          }
+          // v2.9: riser/impact/reverse/downlift ушли в дорожку fx; texture — только air/chime/drone.
+          for (const e of events) assert.ok(["air", "chime", "drone"].includes(e.fx), `${tag}: texture не должна содержать ${e.fx}`)
         }
       }
     }
@@ -1183,7 +1226,8 @@ test("generateClip: все тональности и лады дают вали�
         const score = compileScore(project)
         assert.ok(score.events.length > 0)
         for (const event of score.events) {
-          if (event.track !== "drums" && event.track !== "texture") assert.ok(scalePcs.has(pc(event.midi)), `${style}/${keyId}/${scaleId}: событие партитуры вне лада`)
+          if (event.track === "drums" || event.track === "perc" || event.track === "fx" || event.track === "texture") continue
+          assert.ok(scalePcs.has(pc(event.midi)), `${style}/${keyId}/${scaleId}: событие партитуры вне лада`)
         }
       }
     }
@@ -1227,7 +1271,10 @@ test("density: высокая плотность добавляет событи
         const withDensity = (density) => ({ ...base, clips: { ...base.clips, [key]: { ...base.clips[key], density, variation: 0.45 } } })
         const low = generateClip(withDensity(0.05), trackId, chorus.id).events
         const high = generateClip(withDensity(0.95), trackId, chorus.id).events
-        if (trackId === "texture") {
+        if (trackId === "fx") {
+          // fx form-aware: плотность клипа на переходы не влияет.
+          assert.ok(high.length >= low.length, `${style}/${seed}/chorus/fx: плотность не должна уменьшать переходы`)
+        } else if (trackId === "texture") {
           if (high.length > low.length) textureStrict += 1
         } else {
           assert.ok(high.length > low.length, `${style}/${seed}/chorus/${trackId}: плотность не добавила событий (${low.length} → ${high.length})`)
@@ -1278,23 +1325,26 @@ test("variation: меняет рисунок, контур и украшения
   assert.notDeepEqual(low.map((e) => e.midi), high.map((e) => e.midi), "вариация должна менять рисунок арпеджио")
 })
 
-test("бюджет событий: дефолт 500–600, длинные треки ≤ ~800; плотность — рычаг", () => {
-  // Дефолтный проект (сид 4821, 20 тактов): после снижения плотности — 575 событий
-  // (было 873). Ориентиры: drums 240–280, bass 120–150, chords 70–90, arp 70–85.
+test("бюджет событий: v2.9 дефолт 792 (9 дорожек), длинные треки ≤ ~1350; плотность — рычаг", () => {
+  // Дефолтный проект v2.9 (сид 4821, 20 тактов, 9 дорожек): 792 события.
+  // К старым 575 добавились: perc 85, keys 128, fx 6; texture 19→17 (ушли riser/impact).
   const project = createProject()
   const score = compileScore(project)
   const byTrack = Object.fromEntries(TRACK_IDS.map((id) => [id, 0]))
   for (const event of score.events) byTrack[event.track] += 1
   assert.equal(score.totalBars, 20)
-  assert.equal(score.events.length, 575, "дефолтный проект: 575 событий")
-  assert.deepEqual(byTrack, { drums: 249, bass: 126, chords: 70, arp: 72, melody: 39, texture: 19 })
-  assert.ok(score.events.length >= 500 && score.events.length <= 600, `цель 500–600, получено ${score.events.length}`)
+  assert.equal(score.events.length, 792, "дефолтный проект v2.9: 792 события")
+  assert.deepEqual(byTrack, { drums: 249, perc: 85, bass: 126, chords: 70, keys: 128, arp: 72, melody: 39, fx: 6, texture: 17 })
+  assert.ok(score.events.length >= 730 && score.events.length <= 860, `цель 730–860, получено ${score.events.length}`)
   assert.ok(byTrack.drums >= 240 && byTrack.drums <= 280, `drums ${byTrack.drums}`)
   assert.ok(byTrack.bass >= 120 && byTrack.bass <= 150, `bass ${byTrack.bass}`)
   assert.ok(byTrack.chords >= 70 && byTrack.chords <= 90, `chords ${byTrack.chords}`)
   assert.ok(byTrack.arp >= 70 && byTrack.arp <= 85, `arp ${byTrack.arp}`)
   assert.ok(byTrack.melody >= 25 && byTrack.melody <= 55, `melody ${byTrack.melody}`)
   assert.ok(byTrack.texture >= 10 && byTrack.texture <= 25, `texture ${byTrack.texture}`)
+  assert.ok(byTrack.perc >= 60 && byTrack.perc <= 110, `perc ${byTrack.perc}`)
+  assert.ok(byTrack.keys >= 90 && byTrack.keys <= 150, `keys ${byTrack.keys}`)
+  assert.ok(byTrack.fx >= 4 && byTrack.fx <= 10, `fx ${byTrack.fx}`)
 
   // Ударные по тактам: куплет 10–17, припев 14–19 (а не 21–23, как при старой плотности).
   for (const section of project.sections) {
@@ -1339,9 +1389,9 @@ test("бюджет событий: дефолт 500–600, длинные тре
     }
   }
   assert.ok(count20 >= 50 && count24 >= 100, `в выборке мало 20/24-тактовых проектов: ${count20}/${count24}`)
-  assert.ok(max20 <= 675, `20 тактов: максимум ${max20} событий (цель ≤ ~650)`)
-  // v2.8: новые формы (рондо — ≥3 припева, гимн — повторные припевы) плотнее: допускаем ≤850.
-  assert.ok(max24 <= 850, `24 такта: максимум ${max24} событий (цель ≤ ~850)`)
+  // v2.9: 9 дорожек (perc/keys/fx) поднимают бюджет: 20 тактов ≤ ~1100, 24 такта ≤ ~1250.
+  assert.ok(max20 <= 1200, `20 тактов: максимум ${max20} событий (цель ≤ ~1200)`)
+  assert.ok(max24 <= 1350, `24 такта: максимум ${max24} событий (цель ≤ ~1350)`)
 })
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -1370,10 +1420,11 @@ test("compileScore: только активные слои, абсолютные
   // Ожидаемая активность по порогам.
   const expectedActive = project.sections.map((section) => TRACKS.filter((t) => section.energy >= t.minEnergy).map((t) => t.id))
   assert.deepEqual(score.sections.map((s) => s.activeTracks), expectedActive)
-  assert.deepEqual(expectedActive[0], ["bass", "chords"], "intro: только бас и гармония")
-  assert.deepEqual(expectedActive[1], ["drums", "bass", "chords", "texture"], "verse")
-  assert.deepEqual(expectedActive[2], ["drums", "bass", "chords", "arp", "melody", "texture"], "chorus: все дорожки")
-  assert.deepEqual(expectedActive[5], ["bass", "chords"], "outro")
+  assert.deepEqual(expectedActive[0], ["bass", "chords", "fx"], "intro: бас, гармония и fx (minEnergy 0)")
+  assert.deepEqual(expectedActive[1], ["drums", "perc", "bass", "chords", "fx", "texture"], "verse .51: +perc (≥.48)")
+  assert.deepEqual(expectedActive[2], ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"], "chorus: все 9 дорожек")
+  assert.deepEqual(expectedActive[3], ["drums", "bass", "chords", "fx", "texture"], "verse .47: без perc/keys")
+  assert.deepEqual(expectedActive[5], ["bass", "chords", "fx"], "outro")
 
   // Секции: startBeat/endBeat/activeTracks + исходные поля.
   let cursor = 0
@@ -1424,18 +1475,20 @@ test("compileScore: пороги энергии — включительно (>=
   const base = createProject({ seed: 5 })
   const sectionId = "s1" // 4-тактовый куплет
   const cases = [
-    [0, ["chords"]],
-    [0.19, ["chords"]],
-    [0.2, ["bass", "chords"]],
-    [0.34, ["bass", "chords"]],
-    [0.35, ["drums", "bass", "chords"]],
-    [0.39, ["drums", "bass", "chords"]],
-    [0.4, ["drums", "bass", "chords", "texture"]],
-    [0.54, ["drums", "bass", "chords", "texture"]],
-    [0.55, ["drums", "bass", "chords", "arp", "texture"]],
-    [0.69, ["drums", "bass", "chords", "arp", "texture"]],
-    [0.7, ["drums", "bass", "chords", "arp", "melody", "texture"]],
-    [1, ["drums", "bass", "chords", "arp", "melody", "texture"]],
+    [0, ["chords", "fx"]],
+    [0.19, ["chords", "fx"]],
+    [0.2, ["bass", "chords", "fx"]],
+    [0.34, ["bass", "chords", "fx"]],
+    [0.35, ["drums", "bass", "chords", "fx"]],
+    [0.39, ["drums", "bass", "chords", "fx"]],
+    [0.4, ["drums", "bass", "chords", "fx", "texture"]],
+    [0.47, ["drums", "bass", "chords", "fx", "texture"]],
+    [0.48, ["drums", "perc", "bass", "chords", "fx", "texture"]],
+    [0.54, ["drums", "perc", "bass", "chords", "fx", "texture"]],
+    [0.55, ["drums", "perc", "bass", "chords", "keys", "arp", "fx", "texture"]],
+    [0.69, ["drums", "perc", "bass", "chords", "keys", "arp", "fx", "texture"]],
+    [0.7, ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"]],
+    [1, ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"]],
   ]
   let previousCount = -1
   for (const [energy, expected] of cases) {
@@ -1460,7 +1513,7 @@ test("compileScore: смена энергии/тактов/темпа/стиля
   const quiet = compileScore(setSectionParams(base, "s2", { energy: 0.3 }))
   const loud = compileScore(base)
   assert.ok(quiet.events.length < loud.events.length, "снижение энергии припева должно убирать слои")
-  assert.deepEqual(quiet.sections[2].activeTracks, ["bass", "chords"])
+  assert.deepEqual(quiet.sections[2].activeTracks, ["bass", "chords", "fx"])
   assert.equal(quiet.sections[2].energy, 0.3)
 
   const longer = setSectionParams(base, "s1", { bars: 8 })
@@ -1575,7 +1628,7 @@ test("normalizeProject: заполняет пропуски, чинит мусо
     if (key !== "drums:s0" && key !== "bass:s1" && key !== "arp:s0") assert.equal(clip.seed, derived[key], `${key}: сид по умолчанию`)
   }
   assert.deepEqual(project.mix, {
-    volumes: { drums: 0.4, bass: 0.78, chords: 0.68, arp: 1, melody: 0.72, texture: 0.55 },
+    volumes: { drums: 0.4, perc: 0.58, bass: 0.78, chords: 0.68, keys: 0.64, arp: 1, melody: 0.72, fx: 0.62, texture: 0.55 },
     muted: ["drums"],
     solo: [],
     master: 1,
@@ -2557,14 +2610,17 @@ test("v2.4/v2.6: все 15 тембров — непустые валидные 
           const tag = `${style}/${seed}/${section.id}/${trackId}`
           const res = generateClip(project, trackId, section.id)
           const events = assertClipShape(project, section, trackId, res, tag)
-          if (trackId !== "drums" && trackId !== "texture") assertHarmony(project, section, trackId, events, tag)
+          if (!["drums", "perc", "fx", "texture"].includes(trackId)) assertHarmony(project, section, trackId, events, tag)
           if (trackId === "texture") {
             const scalePcs = scalePcsOf(project)
             for (const chime of events.filter((e) => e.fx === "chime")) assert.ok(scalePcs.has(pc(chime.midi)), `${tag}: chime вне лада`)
             assert.ok(events.some((e) => e.fx === "drone"), `${tag}: нет дрона`)
             assert.ok(events.some((e) => e.fx === "air"), `${tag}: нет воздуха`)
           }
-          assert.ok(events.length > 0, `${tag}: пустой клип`)
+          // v2.9: перкуссия молчит в intro/outro, fx бывает пустым на тихом стыке.
+          if (!(trackId === "fx" || (trackId === "perc" && (section.type === "intro" || section.type === "outro")))) {
+            assert.ok(events.length > 0, `${tag}: пустой клип`)
+          }
           const trackSpec = TRACKS.find((t) => t.id === trackId)
           if (section.energy >= trackSpec.minEnergy) total += events.length
           assert.deepEqual(generateClip(project, trackId, section.id), res, `${tag}: детерминизм`)
@@ -2660,4 +2716,126 @@ test("v2.4/v2.6: все 15 тембров — непустые валидные 
   assert.ok(orchestraDrums.some((e) => e.drum === "tom"))
   assert.ok(orchestraDrums.some((e) => e.drum === "snare"))
   assert.ok(eventsOf("orchestra", "chords").length > 40)
+})
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.9: Перкуссия, Клавишные, Переходы/FX
+// ────────────────────────────────────────────────────────────────────────────
+
+test("v2.9: перкуссия, клавишные, FX-переходы; texture — только air/chime/drone", () => {
+  // Перкуссия: 8 стилей палитры, все PERC_KINDS, пусто в intro/outro, куплет разреженнее припева.
+  const seenPerc = new Set()
+  for (const style of TRACK_STYLES.perc) {
+    const p = createProject({ seed: 4821 + style.length, style, form: "classic" })
+    const intro = p.sections[0]
+    const outro = p.sections[p.sections.length - 1]
+    assert.equal(generateClip(p, "perc", intro.id).events.length, 0, `${style}: perc в intro`)
+    assert.equal(generateClip(p, "perc", outro.id).events.length, 0, `${style}: perc в outro`)
+    const chorus = p.sections.find((s) => s.type === "chorus")
+    const ce = generateClip(p, "perc", chorus.id).events
+    assert.ok(ce.length > 0, `${style}: perc в припеве пуст`)
+    for (const e of ce) {
+      assert.equal(e.kind, "drum")
+      assert.ok(PERC_KINDS.includes(e.drum), `${style}: perc drum ${e.drum}`)
+      assert.equal(e.dur, 0.25)
+      assert.ok(e.beat >= 0 && e.beat < chorus.bars * 4)
+      assert.ok(e.vel >= 0.05 && e.vel <= 1)
+      seenPerc.add(e.drum)
+    }
+    const verse = p.sections.find((s) => s.type === "verse" && s.bars === 4)
+    if (verse) {
+      const ve = generateClip(p, "perc", verse.id).events
+      assert.ok(ve.length > 0, `${style}: perc в куплете пуст`)
+      assert.ok(ve.length / verse.bars < ce.length / chorus.bars, `${style}: куплет не разреженнее припева`)
+    }
+    const sc = compileScore(p)
+    assert.ok(sc.events.some((e) => e.track === "perc" && e.sectionId === chorus.id), `${style}: perc не в партитуре припева`)
+  }
+  assert.deepEqual([...seenPerc].sort(), PERC_KINDS.slice().sort(), "все PERC_KINDS используются по стилям")
+
+  // Клавишные: 15 стилей; тоны аккорда, midi 48–88, dur ≤ 2; плотность добавляет события; build/chorus звучат.
+  for (const style of STYLE_IDS) {
+    const p = createProject({ seed: 4821, style, form: "classic" })
+    const chorus = p.sections.find((s) => s.type === "chorus")
+    const ev = generateClip(p, "keys", chorus.id).events
+    assert.ok(ev.length > 0, `${style}: keys в припеве пуст`)
+    for (const e of ev) {
+      assert.equal(e.kind, "note")
+      assert.ok(Number.isInteger(e.midi) && e.midi >= 48 && e.midi <= 88, `${style}: keys midi ${e.midi}`)
+      assert.ok(allowedChordPcs(p, chordAt(p, Math.floor(e.beat / 4))).has(pc(e.midi)), `${style}: keys ${noteName(e.midi)} не в аккорде`)
+      assert.ok(e.dur > 0 && e.dur <= 2, `${style}: keys dur ${e.dur}`)
+      assert.ok(e.beat + e.dur <= chorus.bars * 4 + 1e-9)
+      assert.ok(e.vel >= 0.05 && e.vel <= 1)
+    }
+    const build = p.sections.find((s) => s.type === "build")
+    if (build) assert.ok(generateClip(p, "keys", build.id).events.length > 0, `${style}: keys в build пуст`)
+    const key = `keys:${chorus.id}`
+    const withD = (d) => ({ ...p, clips: { ...p.clips, [key]: { ...p.clips[key], density: d, variation: 0.45 } } })
+    assert.ok(
+      generateClip(withD(0.95), "keys", chorus.id).events.length > generateClip(withD(0.05), "keys", chorus.id).events.length,
+      `${style}: keys density не добавляет событий`
+    )
+  }
+
+  // FX: form-aware по формам/сидам; texture — только air/chime/drone.
+  const allFx = new Set()
+  for (const form of FORM_IDS) {
+    for (const seed of [42, 4821, 12345]) {
+      const p = createProject({ seed, style: "night", form })
+      const score = compileScore(p)
+      const fx = score.events.filter((e) => e.track === "fx")
+      assert.ok(fx.length >= 2 && fx.length <= 10, `${form}/${seed}: fx ${fx.length}`)
+      for (const e of fx) {
+        assert.equal(e.kind, "fx")
+        assert.ok(TRANSITION_FX_KINDS.includes(e.fx), `${form}/${seed}: fx ${e.fx}`)
+        assert.ok(e.vel >= 0.5 && e.vel <= 0.9)
+        assert.ok(e.dur > 0)
+        allFx.add(e.fx)
+      }
+      for (const sec of score.sections) {
+        const idx = score.sections.indexOf(sec)
+        const prev = score.sections[idx - 1]
+        const next = score.sections[idx + 1]
+        const evs = fx.filter((e) => e.sectionId === sec.id)
+        const len = sec.bars * 4
+        assert.ok(evs.length <= 2, `${form}/${seed}/${sec.id}: >2 fx в секции`)
+        for (const e of evs) {
+          assert.ok(e.beat >= sec.startBeat && e.beat + e.dur <= sec.endBeat + 1e-9, `${form}/${seed}/${sec.id}: fx вне секции`)
+          const rel = e.beat - sec.startBeat
+          const end = rel + e.dur
+          if (e.fx === "riser") {
+            assert.equal(sec.type, "build", `${form}/${seed}: riser не в build`)
+            assert.ok(Math.abs(end - len) < 1e-6, `${form}/${seed}: riser не заканчивается на границе build`)
+            assert.ok([2, 4].includes(e.dur), `${form}/${seed}: riser dur ${e.dur}`)
+          } else if (e.fx === "impact") {
+            assert.equal(sec.type, "chorus", `${form}/${seed}: impact не в chorus`)
+            assert.equal(rel, 0, `${form}/${seed}: impact не в начале припева`)
+            assert.ok(!prev || prev.type !== "chorus", `${form}/${seed}: impact после chorus→chorus`)
+          } else if (e.fx === "reverse") {
+            assert.ok(["intro", "verse", "bridge", "outro"].includes(sec.type), `${form}/${seed}: reverse в ${sec.type}`)
+            if (sec.type !== "outro") {
+              assert.ok(
+                next && (sec.type === "intro" ? ["verse", "build", "chorus"] : ["chorus", "build"]).includes(next.type),
+                `${form}/${seed}: reverse не перед chorus/build (${sec.type}→${next && next.type})`
+              )
+            }
+            assert.ok(Math.abs(end - len) < 1e-6, `${form}/${seed}: reverse не заканчивается на границе секции`)
+          } else if (e.fx === "downlift") {
+            assert.equal(rel, 0, `${form}/${seed}: downlift не в начале секции`)
+            assert.ok(["verse", "bridge", "outro"].includes(sec.type), `${form}/${seed}: downlift в ${sec.type}`)
+          }
+        }
+      }
+      for (const sec of p.sections) {
+        for (const e of generateClip(p, "texture", sec.id).events) {
+          assert.ok(ATMOSPHERE_FX_KINDS.includes(e.fx), `${form}/${seed}: texture не должна содержать ${e.fx}`)
+        }
+      }
+    }
+  }
+  assert.ok(["riser", "impact", "reverse", "downlift"].every((k) => allFx.has(k)), "все 4 вида переходов встречаются")
+
+  // Дефолт night/classic/4821: 6 переходов на 6 секций: reverse, reverse, impact, downlift, impact, downlift.
+  const def = createProject({ seed: 4821, style: "night", form: "classic" })
+  assert.deepEqual(compileScore(def).events.filter((e) => e.track === "fx").map((e) => e.fx), ["reverse", "reverse", "impact", "downlift", "impact", "downlift"])
 })

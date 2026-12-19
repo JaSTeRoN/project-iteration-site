@@ -3740,6 +3740,42 @@
   overflow-wrap: anywhere;
 }
 
+/* v2.9: девять подписей дорожек (включая «Клавишные») целиком помещаются
+   в узкой колонке на мобильном; размеры M/S и ползунков не меняются. */
+@media (max-width: 600px) {
+  .daw-track {
+    padding-left: 10px;
+    padding-right: 7px;
+  }
+
+  .daw-track-name {
+    font-size: 0.78rem;
+  }
+
+  .daw-track-top {
+    gap: 4px;
+  }
+
+  .daw-track-ms {
+    gap: 2px;
+  }
+}
+
+@media (max-width: 380px) {
+  .daw-track-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .daw-grid {
+    --daw-label-w: 172px;
+  }
+
+  .daw-track-name {
+    font-size: 0.73rem;
+  }
+}
+
 /* --- v2.7: кнопка справки с подписью (как в «Песочнице») --- */
 .daw-seek-row .daw-btn-help {
   display: inline-flex;

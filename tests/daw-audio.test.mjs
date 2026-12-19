@@ -12,14 +12,18 @@ import {
   parseWavHeader,
 } from "../assets/js/daw/wav.js"
 import {
+  ATMOSPHERE_FX_KINDS,
   DEFAULT_PATCH,
+  DEFAULT_MIX,
   DEFAULT_VOLUMES,
   DRUM_KINDS,
   ENGINE_TRACKS,
   FX_KINDS,
   PATCH_KEYS,
+  PERC_KINDS,
   STYLE_TIMBRE,
   STYLE_IDS,
+  TRANSITION_FX_KINDS,
   DawEngine,
   applyPatchToTrackGains,
   computeTrackGains,
@@ -285,12 +289,20 @@ test("midiToFrequency: A4 = 440 Гц, октавы и полутона", () => {
 })
 
 test("константы движка согласованы со спецификацией", () => {
-  assert.deepEqual([...ENGINE_TRACKS], ["drums", "bass", "chords", "arp", "melody", "texture"])
+  assert.deepEqual([...ENGINE_TRACKS], ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"])
   assert.deepEqual([...STYLE_IDS], ["night", "forest", "battle", "cosmos", "noir", "cavern", "festival", "tundra", "ice", "arcade", "western", "bazaar", "lullaby", "cyber", "orchestra"])
   assert.deepEqual([...DRUM_KINDS], ["kick", "snare", "clap", "rim", "hat", "openhat", "tom", "shaker", "crash"])
-  assert.deepEqual([...FX_KINDS], ["air", "chime", "riser", "impact", "drone"])
+  assert.deepEqual([...PERC_KINDS], ["conga", "bongo", "tambourine", "clave", "woodblock"])
+  assert.deepEqual([...ATMOSPHERE_FX_KINDS], ["air", "chime", "drone"])
+  assert.deepEqual([...TRANSITION_FX_KINDS], ["riser", "impact", "reverse", "downlift"])
+  assert.deepEqual([...FX_KINDS], ["air", "chime", "drone", "riser", "impact", "reverse", "downlift"])
   assert.equal(DEFAULT_VOLUMES.drums, 0.82)
+  assert.equal(DEFAULT_VOLUMES.perc, 0.58)
+  assert.equal(DEFAULT_VOLUMES.keys, 0.64)
+  assert.equal(DEFAULT_VOLUMES.fx, 0.62)
   assert.equal(DEFAULT_VOLUMES.texture, 0.55)
+  // DEFAULT_MIX несёт все 9 громкостей
+  assert.deepEqual(Object.keys(DEFAULT_MIX.volumes).sort(), [...ENGINE_TRACKS].sort())
 })
 
 test("все голоса создаются только на существующих шинах дорожек (регресс на 'lead' вместо 'melody')", () => {
@@ -298,7 +310,7 @@ test("все голоса создаются только на существу�
   // каждый литерал дорожки в `_newVoice(ctx, graph, "…")` должен входить в ENGINE_TRACKS.
   const source = readFileSync(new URL("../assets/js/daw/audio.js", import.meta.url), "utf8")
   const ids = [...source.matchAll(/_newVoice\(ctx,\s*graph,\s*"([a-z]+)"/g)].map((match) => match[1])
-  const expectedOrder = ["drums", "bass", "chords", "arp", "melody", "texture"]
+  const expectedOrder = ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"]
   assert.ok(ids.length >= 17, `найдено вызовов _newVoice: ${ids.length}`)
   for (const id of ids) assert.ok(ENGINE_TRACKS.includes(id), `неизвестная шина дорожки: ${id}`)
   for (const track of expectedOrder) assert.ok(ids.includes(track), `нет голосов для дорожки ${track}`)
@@ -342,7 +354,7 @@ test("normalizeMix: заполняет пропуски, зажимает зна
 
 test("computeTrackGains: громкости, mute и solo (mute сильнее solo)", () => {
   const base = computeTrackGains({ volumes: { drums: 0.8, bass: 0.7, chords: 0.6, arp: 0.5, melody: 0.4, texture: 0.3 }, muted: [], solo: [], master: 1 })
-  assert.deepEqual(base, { drums: 0.8, bass: 0.7, chords: 0.6, arp: 0.5, melody: 0.4, texture: 0.3 })
+  assert.deepEqual(base, { drums: 0.8, perc: 0.58, bass: 0.7, chords: 0.6, keys: 0.64, arp: 0.5, melody: 0.4, fx: 0.62, texture: 0.3 })
 
   const muted = computeTrackGains({ volumes: { drums: 0.8, bass: 0.7, chords: 0.6, arp: 0.5, melody: 0.4, texture: 0.3 }, muted: ["drums", "texture"], solo: [], master: 1 })
   assert.equal(muted.drums, 0)
@@ -924,7 +936,7 @@ test("v2.6: patch-множители — нейтрально 1 (звук = ба
     const lo = patchTrackMultiplier(track, zero)
     const hi = patchTrackMultiplier(track, one)
     assert.ok(Number.isFinite(lo) && Number.isFinite(hi))
-    if (track === "drums" || track === "bass" || track === "arp" || track === "melody" || track === "texture") {
+    if (track === "drums" || track === "perc" || track === "bass" || track === "arp" || track === "melody" || track === "texture" || track === "keys") {
       assert.ok(lo < 1 && hi > 1, `${track}: extremes меняют громкость (${lo}..${hi})`)
       assert.ok(lo >= 0.4 && hi <= 1.6, `${track}: без экстрима/клиппинга (${lo}..${hi})`)
     } else {
@@ -934,6 +946,9 @@ test("v2.6: patch-множители — нейтрально 1 (звук = ба
   }
   // конкретные направления
   assert.ok(patchTrackMultiplier("drums", one) > patchTrackMultiplier("drums", neutral), "punch↑ → барабаны громче")
+  assert.equal(patchTrackMultiplier("perc", one), patchTrackMultiplier("drums", one), "punch действует и на перкуссию")
+  assert.ok(patchTrackMultiplier("keys", one) > 1 && patchTrackMultiplier("keys", zero) < 1, "shimmer действует и на клавишные")
+  assert.equal(patchTrackMultiplier("fx", one), 1, "fx не масштабируется track-множителями (только space на посылы)")
   assert.ok(patchTrackMultiplier("bass", one) > patchTrackMultiplier("bass", zero), "bass↑ → бас громче")
   assert.ok(patchTrackMultiplier("arp", one) > patchTrackMultiplier("arp", zero), "shimmer↑ → арп/лид/атмосфера громче")
   // посылы: space 0 → 15% сухости, 1 → 2.25×; shimmer усиливает delay arp/melody/texture
@@ -947,6 +962,10 @@ test("v2.6: patch-множители — нейтрально 1 (звук = ба
   // shimmer=0: arp/melody/texture посылы ослаблены (×0.5 delay, ×0.7 reverb), drums — нет
   assert.ok(Math.abs(patchSendMultiplier("arp", "delay", { ...neutral, shimmer: 0 }) - 0.5) < 1e-9)
   assert.ok(Math.abs(patchSendMultiplier("melody", "reverb", { ...neutral, shimmer: 0 }) - 0.7) < 1e-9)
+  assert.ok(Math.abs(patchSendMultiplier("keys", "delay", { ...neutral, shimmer: 0 }) - 0.5) < 1e-9)
+  assert.ok(Math.abs(patchSendMultiplier("keys", "reverb", { ...neutral, shimmer: 0 }) - 0.7) < 1e-9)
+  assert.equal(patchSendMultiplier("fx", "reverb", { ...neutral, shimmer: 0 }), 1, "shimmer не трогает fx")
+  assert.equal(patchSendMultiplier("perc", "reverb", { ...neutral, shimmer: 0 }), 1, "shimmer не трогает perc")
   assert.ok(Math.abs(patchSendMultiplier("drums", "reverb", { ...neutral, shimmer: 0 }) - 1) < 1e-9)
   assert.equal(patchSendMultiplier("arp", "delay", { ...zero, shimmer: 0.5 }), 0.15)
   assert.equal(patchSendMultiplier("arp", "delay", { ...one, shimmer: 0.5 }), 2.25)
@@ -989,4 +1008,177 @@ test("v2.6: граф применяет patch (фильтры/shaper/посыл�
     assert.rejects(() => engine.exportMp3(score, mix), /MP3|OfflineAudioContext|Web Audio/i),
     assert.rejects(() => engine.exportFlac(score, mix), /FLAC|OfflineAudioContext|Web Audio/i),
   ]).then(() => engine.dispose())
+})
+
+// ─────────────────────── v2.9: 9 дорожек (perc, keys, fx) ───────────────────────
+
+test("v2.9: normalizeScore — perc (5 видов, только на perc), keys (аккорды 1–4 нот), fx (переходы на fx; texture — атмосфера + старые riser/impact)", () => {
+  const base = (events) => normalizeScore({ style: "battle", bpm: 120, totalBeats: 16, events })
+  // perc: все 5 видов валидны
+  const percEvents = PERC_KINDS.map((drum, i) => ({ kind: "drum", track: "perc", beat: i, dur: 0.25, drum, vel: 0.5 + i * 0.1 }))
+  const nPerc = base(percEvents)
+  assert.equal(nPerc.events.length, 5)
+  assert.deepEqual(nPerc.events.map((e) => e.drum), PERC_KINDS)
+  assert.ok(nPerc.events.every((e) => e.kind === "drum" && e.track === "perc"))
+  // perc: старые drum-id и чужие виды не проходят
+  const badPerc = base([
+    { kind: "drum", track: "perc", beat: 0, dur: 0.25, drum: "kick", vel: 0.8 },
+    { kind: "drum", track: "perc", beat: 1, dur: 0.25, drum: "clap", vel: 0.8 },
+    { kind: "drum", track: "perc", beat: 2, dur: 0.25, drum: "shaker", vel: 0.8 },
+    { kind: "drum", track: "drums", beat: 0, dur: 0.25, drum: "conga", vel: 0.8 },
+    { kind: "note", track: "perc", beat: 0, dur: 1, midi: 60, vel: 0.7 },
+    { kind: "drum", track: "perc", beat: 3, drum: "woodblock", vel: 0.8 },
+  ])
+  assert.deepEqual(badPerc.events.map((e) => e.drum), ["woodblock"], "только PERC_KINDS на track perc")
+  assert.equal(badPerc.events[0].track, "perc")
+  // drums по-прежнему только старые DRUM_KINDS
+  const drums = base([
+    { kind: "drum", track: "drums", beat: 0, dur: 0.25, drum: "kick", vel: 0.9 },
+    { kind: "drum", track: "drums", beat: 1, dur: 0.25, drum: "conga", vel: 0.9 },
+  ])
+  assert.deepEqual(drums.events.map((e) => e.drum), ["kick"])
+
+  // keys: аккорд из 3 нот сохраняется целиком; одиночная нота — числом; >4 нот обрезается до 4
+  const k = base([
+    { kind: "note", track: "keys", beat: 0, dur: 1, midi: [60, 64, 67], vel: 0.8 },
+    { kind: "note", track: "keys", beat: 2, dur: 0.5, midi: 69, vel: 0.7 },
+    { kind: "note", track: "keys", beat: 3, dur: 1, midi: [48, 52, 55, 59, 62, 66], vel: 0.8 },
+  ])
+  assert.equal(k.events.length, 3)
+  assert.deepEqual(k.events[0].midi, [60, 64, 67], "все ноты аккорда keys")
+  assert.equal(k.events[1].midi, 69)
+  assert.equal(k.events[2].midi.length, 4, "keys: не более 4 нот")
+  assert.equal(k.events[0].track, "keys")
+  // keys с мусорными midi / dur / vel
+  const kBad = base([
+    { kind: "note", track: "keys", beat: 0, dur: 1, midi: [], vel: 0.8 },
+    { kind: "note", track: "keys", beat: 1, dur: 0, midi: [60, 64], vel: 0.8 },
+    { kind: "note", track: "keys", beat: 2, dur: 1, midi: ["x", null], vel: 0.8 },
+    { kind: "note", track: "keys", beat: 4, dur: 1, midi: ["64", 61.5, 999], vel: 9 },
+  ])
+  assert.equal(kBad.events.length, 1, "keys: пустые/битые midi и dur≤0 отбрасываются")
+  assert.deepEqual(kBad.events[0].midi, [64, 61.5, 127], "midi зажимаются в 0..127")
+  assert.equal(kBad.events[0].vel, 1, "vel зажимается")
+  // старые note-дорожки: массив midi по-прежнему берёт первую ноту
+  const a = base([{ kind: "note", track: "arp", beat: 0, dur: 0.5, midi: [72, 76], vel: 0.7 }])
+  assert.equal(a.events[0].midi, 72)
+
+  // fx: riser/impact/reverse/downlift на track fx валидны
+  const fx = base(TRANSITION_FX_KINDS.map((kind, i) => ({ kind: "fx", track: "fx", beat: i * 2, dur: kind === "impact" ? 0.75 : 1.5, fx: kind, vel: 0.7 })))
+  assert.equal(fx.events.length, 4)
+  assert.deepEqual(fx.events.map((e) => e.fx), TRANSITION_FX_KINDS)
+  assert.ok(fx.events.every((e) => e.kind === "fx" && e.track === "fx"))
+  // texture: air/chime/drone + старые riser/impact; reverse/downlift на texture — нельзя
+  const tex = base([
+    { kind: "fx", track: "texture", beat: 0, dur: 4, fx: "air", vel: 0.4 },
+    { kind: "fx", track: "texture", beat: 0, dur: 2, fx: "chime", midi: 72, vel: 0.5 },
+    { kind: "fx", track: "texture", beat: 0, dur: 8, fx: "drone", midi: 45, vel: 0.4 },
+    { kind: "fx", track: "texture", beat: 4, dur: 1.5, fx: "riser", vel: 0.6 },
+    { kind: "fx", track: "texture", beat: 6, dur: 0.75, fx: "impact", vel: 0.6 },
+    { kind: "fx", track: "texture", beat: 8, dur: 1, fx: "reverse", vel: 0.6 },
+    { kind: "fx", track: "texture", beat: 9, dur: 1, fx: "downlift", vel: 0.6 },
+    { kind: "fx", track: "fx", beat: 0, dur: 1, fx: "air", vel: 0.5 },
+    { kind: "fx", track: "fx", beat: 1, dur: 1, fx: "drone", vel: 0.5 },
+    { kind: "fx", track: "fx", beat: 2, dur: 0, fx: "reverse", vel: 0.5 },
+  ])
+  assert.deepEqual(tex.events.map((e) => e.fx), ["air", "chime", "drone", "riser", "impact"], "texture: только атмосфера + старые riser/impact")
+  // fx с невалидным dur/beat/vel
+  const fxBad = base([
+    { kind: "fx", track: "fx", beat: 0, dur: 0, fx: "reverse", vel: 0.5 },
+    { kind: "fx", track: "fx", beat: 0, dur: NaN, fx: "downlift", vel: 0.5 },
+    { kind: "fx", track: "fx", beat: 999, dur: 1, fx: "riser", vel: 0.5 },
+    { kind: "fx", track: "fx", beat: 1, dur: 1, fx: "reverse", vel: "oops" },
+  ])
+  assert.equal(fxBad.events.length, 1)
+  assert.equal(fxBad.events[0].vel, 0.7, "нечисловой vel → 0.7 как раньше")
+})
+
+test("v2.9: normalizeMix/computeTrackGains — 9 дорожек; старые проекты без perc/keys/fx получают дефолтные громкости; mute/solo работают", () => {
+  // старый микс только с 6 дорожками
+  const oldMix = { volumes: { drums: 0.9, bass: 0.8, chords: 0.7, arp: 0.6, melody: 0.5, texture: 0.4 }, muted: [], solo: [], master: 0.8 }
+  const m = normalizeMix(oldMix)
+  assert.deepEqual(Object.keys(m.volumes), [...ENGINE_TRACKS])
+  assert.equal(m.volumes.perc, 0.58)
+  assert.equal(m.volumes.keys, 0.64)
+  assert.equal(m.volumes.fx, 0.62)
+  assert.equal(m.volumes.drums, 0.9)
+  // старый микс не мутирован
+  assert.deepEqual(Object.keys(oldMix.volumes).length, 6)
+  // mute/solo новых дорожек
+  const g = computeTrackGains({ ...oldMix, muted: ["perc", "fx"], solo: ["keys", "perc", "fx", "arp"] })
+  assert.equal(g.keys, 0.64, "solo keys звучит (дефолт)")
+  assert.equal(g.arp, 0.6)
+  assert.equal(g.perc, 0, "mute сильнее solo")
+  assert.equal(g.fx, 0, "mute сильнее solo")
+  assert.equal(g.drums, 0)
+  assert.equal(g.bass, 0)
+  // новый микс: clamp 0..1 и мусор
+  const m2 = normalizeMix({ volumes: { perc: 2, keys: -1, fx: "0.5", drums: "bad" }, muted: ["nope", "keys", "keys"], solo: ["fx"], master: 9 })
+  assert.equal(m2.volumes.perc, 1)
+  assert.equal(m2.volumes.keys, 0)
+  assert.equal(m2.volumes.fx, 0.5)
+  assert.equal(m2.volumes.drums, 0.82, "нечисловая громкость → дефолт")
+  assert.deepEqual(m2.muted, ["keys"])
+  assert.deepEqual(m2.solo, ["fx"])
+  assert.equal(m2.master, 1)
+  assert.deepEqual(Object.keys(DEFAULT_MIX.volumes), [...ENGINE_TRACKS])
+})
+
+test("v2.9: STYLE_CONFIG (15 стилей) — perc/keys/fx в delay/reverb; старые 6 дорожек не изменены; KEYS_CONFIG/голоса на месте", () => {
+  const source = readFileSync(new URL("../assets/js/daw/audio.js", import.meta.url), "utf8")
+  const blockOf = (name) => {
+    const start = source.indexOf(`const ${name} = {`)
+    assert.ok(start >= 0, `нет таблицы ${name}`)
+    return source.slice(start, source.indexOf("\n}\n", start))
+  }
+  const styleCfg = blockOf("STYLE_CONFIG")
+  for (const style of STYLE_IDS) {
+    const m = styleCfg.match(new RegExp(`\\n  ${style}: \\{([\\s\\S]*?)\\n  \\},`))
+    assert.ok(m, `STYLE_CONFIG.${style}`)
+    const body = m[1]
+    const dLine = body.match(/\n      delay: \{([^}]*)\}/)?.[1] || ""
+    const rLine = body.match(/\n      reverb: \{([^}]*)\}/)?.[1] || ""
+    for (const key of ["drums", "bass", "chords", "arp", "melody", "texture"]) {
+      assert.match(dLine, new RegExp(`\\b${key}:`), `${style}: sends.delay.${key}`)
+      assert.match(rLine, new RegExp(`\\b${key}:`), `${style}: sends.reverb.${key}`)
+    }
+    for (const key of ["perc", "keys", "fx"]) {
+      assert.match(dLine, new RegExp(`\\b${key}:`), `${style}: sends.delay.${key}`)
+      assert.match(rLine, new RegExp(`\\b${key}:`), `${style}: sends.reverb.${key}`)
+    }
+  }
+  // точные старые значения (легаси-8: night/forest/battle + cosmos/noir/cavern/festival/tundra) — не изменены
+  const legacySends = {
+    night: ["drums: 0.04, bass: 0, chords: 0.16, arp: 0.36, melody: 0.3, texture: 0.3", "drums: 0.07, bass: 0, chords: 0.28, arp: 0.32, melody: 0.34, texture: 0.5"],
+    forest: ["drums: 0, bass: 0, chords: 0.16, arp: 0.32, melody: 0.3, texture: 0.28", "drums: 0.05, bass: 0, chords: 0.36, arp: 0.36, melody: 0.4, texture: 0.52"],
+    battle: ["drums: 0.04, bass: 0, chords: 0.08, arp: 0.24, melody: 0.22, texture: 0.24", "drums: 0.1, bass: 0, chords: 0.16, arp: 0.24, melody: 0.24, texture: 0.38"],
+    cosmos: ["drums: 0.12, bass: 0, chords: 0.28, arp: 0.5, melody: 0.45, texture: 0.4", "drums: 0.12, bass: 0, chords: 0.42, arp: 0.5, melody: 0.5, texture: 0.6"],
+    noir: ["drums: 0.05, bass: 0, chords: 0.1, arp: 0.12, melody: 0.14, texture: 0.12", "drums: 0.1, bass: 0.02, chords: 0.18, arp: 0.16, melody: 0.2, texture: 0.24"],
+    cavern: ["drums: 0.1, bass: 0, chords: 0.16, arp: 0.34, melody: 0.28, texture: 0.3", "drums: 0.2, bass: 0.03, chords: 0.42, arp: 0.46, melody: 0.46, texture: 0.62"],
+    festival: ["drums: 0.04, bass: 0, chords: 0.1, arp: 0.24, melody: 0.2, texture: 0.2", "drums: 0.09, bass: 0, chords: 0.18, arp: 0.24, melody: 0.24, texture: 0.34"],
+    tundra: ["drums: 0.08, bass: 0, chords: 0.22, arp: 0.42, melody: 0.36, texture: 0.36", "drums: 0.1, bass: 0, chords: 0.36, arp: 0.46, melody: 0.46, texture: 0.56"],
+  }
+  for (const [style, [d, r]] of Object.entries(legacySends)) {
+    const body = styleCfg.match(new RegExp(`\\n  ${style}: \\{([\\s\\S]*?)\\n  \\},`))[1]
+    assert.ok(body.includes(`delay: { ${d} `), `${style}: старые delay-посылы не изменены`)
+    assert.ok(body.includes(`reverb: { ${r} `), `${style}: старые reverb-посылы не изменены`)
+  }
+  // KEYS_CONFIG: все 15 стилей, у каждого слои/огибающая
+  const keysCfg = blockOf("KEYS_CONFIG")
+  for (const style of STYLE_IDS) {
+    const m = keysCfg.match(new RegExp(`\\n  ${style}: \\{([\\s\\S]*?)\\n  \\},`))
+    assert.ok(m, `KEYS_CONFIG.${style}`)
+    for (const token of ["attack:", "decay:", "sustain:", "release:", "cutoff:", "layers:"]) assert.ok(m[1].includes(token), `KEYS_CONFIG.${style}: ${token}`)
+  }
+  // стилевые отличия клавишных: arcade — square; lullaby/ice — sine-гармоники; noir — мягкий sine/EP
+  assert.ok(keysCfg.match(/\n  arcade: \{[\s\S]*?type: "square"/), "arcade: square-клавиши")
+  assert.ok(keysCfg.match(/\n  lullaby: \{[\s\S]*?ratio: 2/), "lullaby: celesta-обертоны")
+  assert.ok(keysCfg.match(/\n  cavern: \{[\s\S]*?type: "square"/), "cavern: орган")
+  // новые голоса и маршрутизация
+  for (const token of ["_playPerc(", "_playKeys(", "_playMembrane(", "_playTambourine(", "_playWoodClick(", "_playReverse(", "_playDownlift(", "PERC_CONFIG", '"conga"', '"bongo"', '"tambourine"', '"clave"', '"woodblock"', '"reverse"', '"downlift"']) {
+    assert.ok(source.includes(token), `нет токена ${token}`)
+  }
+  for (const track of ["perc", "keys", "fx"]) {
+    assert.ok(source.includes(`"${track}"`), `дорожка ${track} не упомянута`)
+  }
 })

@@ -54,8 +54,8 @@ export const DEFAULT_PATCH = Object.freeze({ brightness: 0.5, space: 0.5, bass: 
 //   brightness — мастер-тон: LP + high-shelf (тёмно ↔ ярко/звонко);
 //   space      — масштаб посылов на delay/reverb (сухо ↔ просторно/эхо);
 //   bass       — low-shelf 140 Гц + громкость бас-дороги (тонко ↔ глубокий низ);
-//   punch      — громкость барабанов + attack/ratio компрессора (мягко ↔ хлёстко);
-//   shimmer    — high-shelf 6 кГц + громкость arp/melody/texture + их delay/reverb (сдержанно ↔ мерцание);
+//   punch      — громкость drums+perc + attack/ratio компрессора (мягко ↔ хлёстко);
+//   shimmer    — high-shelf 6 кГц + громкость arp/melody/texture/keys + их delay/reverb (сдержанно ↔ мерцание);
 //   drive      — waveshaper tanh после лимитера (чисто ↔ насыщенно/драйв; 0..0.5 = чисто).
 // Все эффекты — на мастер-шине/дорогах/посылах, поэтому работают одинаково в live,
 // seek, sync, audition и офлайн-экспорте WAV/FLAC/MP3 (один и тот же _buildGraph).
@@ -95,9 +95,9 @@ export function isNeutralPatch(patch) {
 export function patchTrackMultiplier(track, patch) {
   if (!patch || isNeutralPatch(patch)) return 1
   if (track === "bass") return 0.7 + 0.6 * (patch.bass ?? 0.5)
-  if (track === "drums") return 0.6 + 0.8 * (patch.punch ?? 0.5)
+  if (track === "drums" || track === "perc") return 0.6 + 0.8 * (patch.punch ?? 0.5)
   if (track === "arp") return 0.55 + 0.9 * (patch.shimmer ?? 0.5)
-  if (track === "melody" || track === "texture") return 0.6 + 0.8 * (patch.shimmer ?? 0.5)
+  if (track === "melody" || track === "texture" || track === "keys") return 0.6 + 0.8 * (patch.shimmer ?? 0.5)
   return 1
 }
 
@@ -109,21 +109,26 @@ export function applyPatchToTrackGains(values, patch) {
   return out
 }
 
-/** Множитель посыла дороги на delay/reverb: space (глобально) × shimmer (arp/melody/texture). */
+/** Множитель посыла дороги на delay/reverb: space (глобально, все 9 дорог) × shimmer (arp/melody/texture/keys). */
 export function patchSendMultiplier(track, kind, patch) {
   if (!patch || isNeutralPatch(patch)) return 1
   const space = patch.space ?? 0.5
   const spaceFactor = Math.abs(space - 0.5) < 1e-9 ? 1 : space <= 0.5 ? 0.15 + (space / 0.5) * 0.85 : 1 + ((space - 0.5) / 0.5) * 1.25
   let shimmer = 1
   const sh = patch.shimmer ?? 0.5
-  if ((track === "arp" || track === "melody" || track === "texture") && Math.abs(sh - 0.5) >= 1e-9) {
+  if ((track === "arp" || track === "melody" || track === "texture" || track === "keys") && Math.abs(sh - 0.5) >= 1e-9) {
     shimmer = kind === "delay" ? 0.5 + sh : 0.7 + 0.6 * sh
   }
   return spaceFactor * shimmer
 }
-export const ENGINE_TRACKS = ["drums", "bass", "chords", "arp", "melody", "texture"]
+// v2.9: 9 дорожек в порядке TRACKS (drums, perc, bass, chords, keys, arp, melody, fx, texture).
+export const ENGINE_TRACKS = ["drums", "perc", "bass", "chords", "keys", "arp", "melody", "fx", "texture"]
 export const DRUM_KINDS = ["kick", "snare", "clap", "rim", "hat", "openhat", "tom", "shaker", "crash"]
-export const FX_KINDS = ["air", "chime", "riser", "impact", "drone"]
+export const PERC_KINDS = ["conga", "bongo", "tambourine", "clave", "woodblock"]
+export const ATMOSPHERE_FX_KINDS = ["air", "chime", "drone"]
+export const TRANSITION_FX_KINDS = ["riser", "impact", "reverse", "downlift"]
+/** Все FX-виды (для UI/совместимости); на texture допустимы ATMOSPHERE + старые riser/impact. */
+export const FX_KINDS = ["air", "chime", "drone", "riser", "impact", "reverse", "downlift"]
 
 export const LOOKAHEAD_SEC = 0.22
 export const TIMER_MS = 25
@@ -140,10 +145,13 @@ const MASTER_GAIN = 1.26
 
 export const DEFAULT_VOLUMES = {
   drums: 0.82,
+  perc: 0.58,
   bass: 0.78,
   chords: 0.68,
+  keys: 0.64,
   arp: 0.62,
   melody: 0.72,
+  fx: 0.62,
   texture: 0.55,
 }
 
@@ -273,12 +281,22 @@ export function normalizeScore(score) {
     vel = clamp(vel, 0.05, 1)
 
     if (kind === "drum") {
-      if (track !== "drums" || !DRUM_KINDS.includes(raw.drum)) continue
-      events.push({ kind, track, beat, drum: raw.drum, vel, _order: order })
+      // v2.9: drums — только старые DRUM_KINDS; perc — только PERC_KINDS.
+      if (track === "drums") {
+        if (!DRUM_KINDS.includes(raw.drum)) continue
+        events.push({ kind, track, beat, drum: raw.drum, vel, _order: order })
+      } else if (track === "perc") {
+        if (!PERC_KINDS.includes(raw.drum)) continue
+        events.push({ kind, track, beat, drum: raw.drum, vel, _order: order })
+      }
       continue
     }
     if (kind === "fx") {
-      if (track !== "texture" || !FX_KINDS.includes(raw.fx)) continue
+      // v2.9: fx-дорожка — только переходы (riser/impact/reverse/downlift); texture —
+      // атмосфера air/chime/drone + старые riser/impact (совместимость проектов v2.8-).
+      const allowedFx =
+        track === "fx" ? TRANSITION_FX_KINDS : track === "texture" ? ["air", "chime", "drone", "riser", "impact"] : null
+      if (!allowedFx || !allowedFx.includes(raw.fx)) continue
       const dur = toFiniteNumber(raw.dur)
       if (!Number.isFinite(dur) || dur <= 0) continue
       const event = { kind, track, beat, dur, fx: raw.fx, vel, _order: order }
@@ -289,7 +307,7 @@ export function normalizeScore(score) {
     }
 
     // note: bass / chords / arp / melody
-    if (track === "drums" || track === "texture") continue
+    if (track === "drums" || track === "perc" || track === "fx" || track === "texture") continue
     const dur = toFiniteNumber(raw.dur)
     if (!Number.isFinite(dur) || dur <= 0) continue
     const rawMidi = raw.midi ?? raw.midis ?? raw.chord
@@ -303,7 +321,8 @@ export function normalizeScore(score) {
     }
     if (Array.isArray(midi)) {
       if (!midi.length) continue
-      if (track !== "chords") midi = midi[0]
+      if (track === "keys") midi = midi.slice(0, 4) // keys: 1–4-нотные аккорды/фигурации
+      else if (track !== "chords") midi = midi[0]
     }
     events.push({ kind, track, beat, dur, midi, vel, _order: order })
   }
@@ -607,137 +626,137 @@ function safeParam(param, fn) {
 const STYLE_CONFIG = {
   night: {
     // синтвейв: тёплый пэд, яркий арп с заметной задержкой, плотный бас
-    delay: { beats: 0.75, feedback: 0.32, tone: 2800, return: 1.0 },
-    reverb: { seconds: 2.7, decay: 2.3, damp: 0.34, return: 1.0, seed: 0x11a7 },
+    delay: { beats: 0.75, feedback: 0.32, tone: 2800, return: 1.0},
+    reverb: { seconds: 2.7, decay: 2.3, damp: 0.34, return: 1.0, seed: 0x11a7},
     sends: {
-      delay: { drums: 0.04, bass: 0, chords: 0.16, arp: 0.36, melody: 0.3, texture: 0.3 },
-      reverb: { drums: 0.07, bass: 0, chords: 0.28, arp: 0.32, melody: 0.34, texture: 0.5 },
+      delay: { drums: 0.04, bass: 0, chords: 0.16, arp: 0.36, melody: 0.3, texture: 0.3 , perc: 0.04, keys: 0.06, fx: 0.07},
+      reverb: { drums: 0.07, bass: 0, chords: 0.28, arp: 0.32, melody: 0.34, texture: 0.5 , perc: 0.16, keys: 0.12, fx: 0.28},
     },
   },
   forest: {
     // тёплый эмбиент/фэнтези: длинный реверб, мягкая задержка, меньше «драйва»
-    delay: { beats: 0.5, feedback: 0.26, tone: 2200, return: 0.85 },
-    reverb: { seconds: 3.6, decay: 1.6, damp: 0.24, return: 1.18, seed: 0x0f0e57 },
+    delay: { beats: 0.5, feedback: 0.26, tone: 2200, return: 0.85},
+    reverb: { seconds: 3.6, decay: 1.6, damp: 0.24, return: 1.18, seed: 0x0f0e57},
     sends: {
-      delay: { drums: 0, bass: 0, chords: 0.16, arp: 0.32, melody: 0.3, texture: 0.28 },
-      reverb: { drums: 0.05, bass: 0, chords: 0.36, arp: 0.36, melody: 0.4, texture: 0.52 },
+      delay: { drums: 0, bass: 0, chords: 0.16, arp: 0.32, melody: 0.3, texture: 0.28 , perc: 0.04, keys: 0.1, fx: 0.07},
+      reverb: { drums: 0.05, bass: 0, chords: 0.36, arp: 0.36, melody: 0.4, texture: 0.52 , perc: 0.2, keys: 0.12, fx: 0.32},
     },
   },
   battle: {
     // плотный экшен: суше, короче реверб, агрессивнее драйв и транзиенты
-    delay: { beats: 0.75, feedback: 0.22, tone: 3200, return: 0.8 },
-    reverb: { seconds: 1.9, decay: 3.4, damp: 0.42, return: 0.9, seed: 0xba771e },
+    delay: { beats: 0.75, feedback: 0.22, tone: 3200, return: 0.8},
+    reverb: { seconds: 1.9, decay: 3.4, damp: 0.42, return: 0.9, seed: 0xba771e},
     sends: {
-      delay: { drums: 0.04, bass: 0, chords: 0.08, arp: 0.24, melody: 0.22, texture: 0.24 },
-      reverb: { drums: 0.1, bass: 0, chords: 0.16, arp: 0.24, melody: 0.24, texture: 0.38 },
+      delay: { drums: 0.04, bass: 0, chords: 0.08, arp: 0.24, melody: 0.22, texture: 0.24 , perc: 0.05, keys: 0.07, fx: 0.06},
+      reverb: { drums: 0.1, bass: 0, chords: 0.16, arp: 0.24, melody: 0.24, texture: 0.38 , perc: 0.1, keys: 0.1, fx: 0.2},
     },
   },
   cosmos: {
     // космический дрейф: длинное эхо и огромный реверб, пэд/арп/лид «в тумане»
-    delay: { beats: 0.75, feedback: 0.42, tone: 2800, return: 1.05 },
-    reverb: { seconds: 4.0, decay: 1.25, damp: 0.22, return: 1.35, seed: 0xc05a05 },
+    delay: { beats: 0.75, feedback: 0.42, tone: 2800, return: 1.05},
+    reverb: { seconds: 4.0, decay: 1.25, damp: 0.22, return: 1.35, seed: 0xc05a05},
     sends: {
-      delay: { drums: 0.12, bass: 0, chords: 0.28, arp: 0.5, melody: 0.45, texture: 0.4 },
-      reverb: { drums: 0.12, bass: 0, chords: 0.42, arp: 0.5, melody: 0.5, texture: 0.6 },
+      delay: { drums: 0.12, bass: 0, chords: 0.28, arp: 0.5, melody: 0.45, texture: 0.4 , perc: 0.05, keys: 0.14, fx: 0.08},
+      reverb: { drums: 0.12, bass: 0, chords: 0.42, arp: 0.5, melody: 0.5, texture: 0.6 , perc: 0.24, keys: 0.14, fx: 0.34},
     },
   },
   noir: {
     // ночной нуар: сухой короткий дилей, небольшой «клубный» реверб
-    delay: { beats: 0.5, feedback: 0.2, tone: 1800, return: 0.7 },
-    reverb: { seconds: 1.7, decay: 2.6, damp: 0.4, return: 0.85, seed: 0x0a0112 },
+    delay: { beats: 0.5, feedback: 0.2, tone: 1800, return: 0.7},
+    reverb: { seconds: 1.7, decay: 2.6, damp: 0.4, return: 0.85, seed: 0x0a0112},
     sends: {
-      delay: { drums: 0.05, bass: 0, chords: 0.1, arp: 0.12, melody: 0.14, texture: 0.12 },
-      reverb: { drums: 0.1, bass: 0.02, chords: 0.18, arp: 0.16, melody: 0.2, texture: 0.24 },
+      delay: { drums: 0.05, bass: 0, chords: 0.1, arp: 0.12, melody: 0.14, texture: 0.12 , perc: 0.04, keys: 0.08, fx: 0.08},
+      reverb: { drums: 0.1, bass: 0.02, chords: 0.18, arp: 0.16, melody: 0.2, texture: 0.24 , perc: 0.16, keys: 0.08, fx: 0.2},
     },
   },
   cavern: {
     // подземелье: самый длинный реверб, гулкие низы, тёмное эхо
-    delay: { beats: 0.75, feedback: 0.3, tone: 1700, return: 0.8 },
-    reverb: { seconds: 5.0, decay: 1.05, damp: 0.18, return: 1.4, seed: 0xca7e12 },
+    delay: { beats: 0.75, feedback: 0.3, tone: 1700, return: 0.8},
+    reverb: { seconds: 5.0, decay: 1.05, damp: 0.18, return: 1.4, seed: 0xca7e12},
     sends: {
-      delay: { drums: 0.1, bass: 0, chords: 0.16, arp: 0.34, melody: 0.28, texture: 0.3 },
-      reverb: { drums: 0.2, bass: 0.03, chords: 0.42, arp: 0.46, melody: 0.46, texture: 0.62 },
+      delay: { drums: 0.1, bass: 0, chords: 0.16, arp: 0.34, melody: 0.28, texture: 0.3 , perc: 0.06, keys: 0.16, fx: 0.09},
+      reverb: { drums: 0.2, bass: 0.03, chords: 0.42, arp: 0.46, melody: 0.46, texture: 0.62 , perc: 0.26, keys: 0.14, fx: 0.36},
     },
   },
   festival: {
     // летний фестиваль: ярче и суше, короткий реверб, звонкое эхо
-    delay: { beats: 0.75, feedback: 0.24, tone: 3200, return: 0.78 },
-    reverb: { seconds: 2.0, decay: 2.6, damp: 0.36, return: 0.95, seed: 0xfe57aa },
+    delay: { beats: 0.75, feedback: 0.24, tone: 3200, return: 0.78},
+    reverb: { seconds: 2.0, decay: 2.6, damp: 0.36, return: 0.95, seed: 0xfe57aa},
     sends: {
-      delay: { drums: 0.04, bass: 0, chords: 0.1, arp: 0.24, melody: 0.2, texture: 0.2 },
-      reverb: { drums: 0.09, bass: 0, chords: 0.18, arp: 0.24, melody: 0.24, texture: 0.34 },
+      delay: { drums: 0.04, bass: 0, chords: 0.1, arp: 0.24, melody: 0.2, texture: 0.2 , perc: 0.05, keys: 0.07, fx: 0.09},
+      reverb: { drums: 0.09, bass: 0, chords: 0.18, arp: 0.24, melody: 0.24, texture: 0.34 , perc: 0.14, keys: 0.12, fx: 0.22},
     },
   },
   tundra: {
     // полярное сияние: хрустальное эхо и воздушный длинный реверб
-    delay: { beats: 0.75, feedback: 0.38, tone: 3600, return: 0.95 },
-    reverb: { seconds: 4.2, decay: 1.35, damp: 0.2, return: 1.25, seed: 0x7a0d4a },
+    delay: { beats: 0.75, feedback: 0.38, tone: 3600, return: 0.95},
+    reverb: { seconds: 4.2, decay: 1.35, damp: 0.2, return: 1.25, seed: 0x7a0d4a},
     sends: {
-      delay: { drums: 0.08, bass: 0, chords: 0.22, arp: 0.42, melody: 0.36, texture: 0.36 },
-      reverb: { drums: 0.1, bass: 0, chords: 0.36, arp: 0.46, melody: 0.46, texture: 0.56 },
+      delay: { drums: 0.08, bass: 0, chords: 0.22, arp: 0.42, melody: 0.36, texture: 0.36 , perc: 0.05, keys: 0.12, fx: 0.08},
+      reverb: { drums: 0.1, bass: 0, chords: 0.36, arp: 0.46, melody: 0.46, texture: 0.56 , perc: 0.24, keys: 0.14, fx: 0.34},
     },
   },
   ice: {
     // ледяной дворец: кристальное эхо, огромный холодный реверб
-    delay: { beats: 0.75, feedback: 0.42, tone: 4200, return: 1.0 },
-    reverb: { seconds: 4.6, decay: 1.25, damp: 0.16, return: 1.3, seed: 0x1ce001 },
+    delay: { beats: 0.75, feedback: 0.42, tone: 4200, return: 1.0},
+    reverb: { seconds: 4.6, decay: 1.25, damp: 0.16, return: 1.3, seed: 0x1ce001},
     sends: {
-      delay: { drums: 0.1, bass: 0, chords: 0.24, arp: 0.46, melody: 0.4, texture: 0.38 },
-      reverb: { drums: 0.1, bass: 0, chords: 0.4, arp: 0.5, melody: 0.5, texture: 0.6 },
+      delay: { drums: 0.1, bass: 0, chords: 0.24, arp: 0.46, melody: 0.4, texture: 0.38 , perc: 0.06, keys: 0.14, fx: 0.09},
+      reverb: { drums: 0.1, bass: 0, chords: 0.4, arp: 0.5, melody: 0.5, texture: 0.6 , perc: 0.24, keys: 0.14, fx: 0.32},
     },
   },
   arcade: {
     // ретро-аркада: короткий «комнатный» реверб, быстрое эхо под 8-бит
-    delay: { beats: 0.5, feedback: 0.22, tone: 3600, return: 0.65 },
-    reverb: { seconds: 1.2, decay: 3.8, damp: 0.45, return: 0.75, seed: 0xa2cade },
+    delay: { beats: 0.5, feedback: 0.22, tone: 3600, return: 0.65},
+    reverb: { seconds: 1.2, decay: 3.8, damp: 0.45, return: 0.75, seed: 0xa2cade},
     sends: {
-      delay: { drums: 0.05, bass: 0, chords: 0.06, arp: 0.26, melody: 0.16, texture: 0.1 },
-      reverb: { drums: 0.08, bass: 0, chords: 0.08, arp: 0.16, melody: 0.14, texture: 0.14 },
+      delay: { drums: 0.05, bass: 0, chords: 0.06, arp: 0.26, melody: 0.16, texture: 0.1 , perc: 0.03, keys: 0.05, fx: 0.06},
+      reverb: { drums: 0.08, bass: 0, chords: 0.08, arp: 0.16, melody: 0.14, texture: 0.14 , perc: 0.1, keys: 0.08, fx: 0.16},
     },
   },
   western: {
     // дикий запад: тёплое деревянное эхо и «салунный» реверб
-    delay: { beats: 0.5, feedback: 0.22, tone: 2200, return: 0.72 },
-    reverb: { seconds: 2.2, decay: 2.2, damp: 0.36, return: 0.95, seed: 0x3e57e2 },
+    delay: { beats: 0.5, feedback: 0.22, tone: 2200, return: 0.72},
+    reverb: { seconds: 2.2, decay: 2.2, damp: 0.36, return: 0.95, seed: 0x3e57e2},
     sends: {
-      delay: { drums: 0.06, bass: 0, chords: 0.12, arp: 0.24, melody: 0.2, texture: 0.14 },
-      reverb: { drums: 0.08, bass: 0, chords: 0.2, arp: 0.24, melody: 0.26, texture: 0.28 },
+      delay: { drums: 0.06, bass: 0, chords: 0.12, arp: 0.24, melody: 0.2, texture: 0.14 , perc: 0.05, keys: 0.08, fx: 0.07},
+      reverb: { drums: 0.08, bass: 0, chords: 0.2, arp: 0.24, melody: 0.26, texture: 0.28 , perc: 0.14, keys: 0.1, fx: 0.2},
     },
   },
   bazaar: {
     // восточный базар: широкое эхо и тёплый каменный реверб
-    delay: { beats: 0.75, feedback: 0.28, tone: 2600, return: 0.78 },
-    reverb: { seconds: 3.0, decay: 1.7, damp: 0.26, return: 1.1, seed: 0xba2a4a },
+    delay: { beats: 0.75, feedback: 0.28, tone: 2600, return: 0.78},
+    reverb: { seconds: 3.0, decay: 1.7, damp: 0.26, return: 1.1, seed: 0xba2a4a},
     sends: {
-      delay: { drums: 0.08, bass: 0, chords: 0.16, arp: 0.3, melody: 0.28, texture: 0.22 },
-      reverb: { drums: 0.1, bass: 0, chords: 0.28, arp: 0.32, melody: 0.32, texture: 0.4 },
+      delay: { drums: 0.08, bass: 0, chords: 0.16, arp: 0.3, melody: 0.28, texture: 0.22 , perc: 0.08, keys: 0.1, fx: 0.08},
+      reverb: { drums: 0.1, bass: 0, chords: 0.28, arp: 0.32, melody: 0.32, texture: 0.4 , perc: 0.2, keys: 0.12, fx: 0.28},
     },
   },
   lullaby: {
     // колыбельная: мягкий шлейф шкатулки, почти без эха
-    delay: { beats: 0.75, feedback: 0.3, tone: 2400, return: 0.72 },
-    reverb: { seconds: 3.2, decay: 1.6, damp: 0.22, return: 1.15, seed: 0x1a11ab },
+    delay: { beats: 0.75, feedback: 0.3, tone: 2400, return: 0.72},
+    reverb: { seconds: 3.2, decay: 1.6, damp: 0.22, return: 1.15, seed: 0x1a11ab},
     sends: {
-      delay: { drums: 0.05, bass: 0, chords: 0.2, arp: 0.3, melody: 0.22, texture: 0.22 },
-      reverb: { drums: 0.08, bass: 0, chords: 0.32, arp: 0.36, melody: 0.34, texture: 0.42 },
+      delay: { drums: 0.05, bass: 0, chords: 0.2, arp: 0.3, melody: 0.22, texture: 0.22 , perc: 0.04, keys: 0.1, fx: 0.09},
+      reverb: { drums: 0.08, bass: 0, chords: 0.32, arp: 0.36, melody: 0.34, texture: 0.42 , perc: 0.24, keys: 0.08, fx: 0.24},
     },
   },
   cyber: {
     // киберпанк: короткое «глитч»-эхо и металлический реверб
-    delay: { beats: 0.375, feedback: 0.38, tone: 3400, return: 0.85 },
-    reverb: { seconds: 1.6, decay: 3.2, damp: 0.34, return: 0.85, seed: 0xc1be12 },
+    delay: { beats: 0.375, feedback: 0.38, tone: 3400, return: 0.85},
+    reverb: { seconds: 1.6, decay: 3.2, damp: 0.34, return: 0.85, seed: 0xc1be12},
     sends: {
-      delay: { drums: 0.06, bass: 0, chords: 0.1, arp: 0.34, melody: 0.24, texture: 0.28 },
-      reverb: { drums: 0.12, bass: 0, chords: 0.16, arp: 0.24, melody: 0.22, texture: 0.34 },
+      delay: { drums: 0.06, bass: 0, chords: 0.1, arp: 0.34, melody: 0.24, texture: 0.28 , perc: 0.05, keys: 0.08, fx: 0.07},
+      reverb: { drums: 0.12, bass: 0, chords: 0.16, arp: 0.24, melody: 0.22, texture: 0.34 , perc: 0.14, keys: 0.1, fx: 0.24},
     },
   },
   orchestra: {
     // оркестровая увертюра: большой зал, сдержанное эхо
-    delay: { beats: 0.5, feedback: 0.2, tone: 2600, return: 0.6 },
-    reverb: { seconds: 3.4, decay: 1.5, damp: 0.28, return: 1.25, seed: 0x0c4e57 },
+    delay: { beats: 0.5, feedback: 0.2, tone: 2600, return: 0.6},
+    reverb: { seconds: 3.4, decay: 1.5, damp: 0.28, return: 1.25, seed: 0x0c4e57},
     sends: {
-      delay: { drums: 0.05, bass: 0, chords: 0.08, arp: 0.14, melody: 0.12, texture: 0.14 },
-      reverb: { drums: 0.18, bass: 0.02, chords: 0.34, arp: 0.36, melody: 0.36, texture: 0.44 },
+      delay: { drums: 0.05, bass: 0, chords: 0.08, arp: 0.14, melody: 0.12, texture: 0.14 , perc: 0.06, keys: 0.14, fx: 0.08},
+      reverb: { drums: 0.18, bass: 0.02, chords: 0.34, arp: 0.36, melody: 0.36, texture: 0.44 , perc: 0.22, keys: 0.12, fx: 0.32},
     },
   },
 }
@@ -1070,6 +1089,115 @@ const LEAD_CONFIG = {
 }
 
 /**
+ * v2.9: Клавишные (keys) — полифонические стилевые клавишные: короткая/средняя
+ * атака, ритмическая гармония (не пэд). Один голос на ноту, все ноты аккорда
+ * звучат одновременно. gain — на одну ноту.
+ * night synth keys, noir Rhodes/EP, cavern орган, festival piano/pluck, ice glass,
+ * arcade square, western honky-tonk, bazaar santur, lullaby celesta, cyber clav/saw,
+ * orchestra strings/harpsichord; forest/battle/cosmos/tundra — свои оттенки.
+ */
+const KEYS_CONFIG = {
+  night: {
+    gain: 0.15, cutoff: 3800, q: 1.0, envStart: 2.0, envTime: 0.16,
+    attack: 0.008, decay: 0.24, sustain: 0.46, release: 0.22, pan: 0.28,
+    layers: [{ type: "sawtooth", detune: -5, gain: 0.46 }, { type: "triangle", detune: 4, gain: 0.32 }, { type: "square", gain: 0.2 }, { type: "sine", gain: 0.26 }],
+  },
+  forest: {
+    gain: 0.14, cutoff: 3400, q: 0.6, envStart: 1.4, envTime: 0.2,
+    attack: 0.012, decay: 0.3, sustain: 0.4, release: 0.28, pan: 0.24,
+    layers: [{ type: "triangle", gain: 0.42 }, { type: "sine", gain: 0.28 }, { type: "sawtooth", gain: 0.2 }, { type: "sine", ratio: 2, gain: 0.14 }],
+  },
+  battle: {
+    gain: 0.15, cutoff: 5600, q: 1.5, envStart: 2.6, envTime: 0.1,
+    attack: 0.005, decay: 0.16, sustain: 0.42, release: 0.15, pan: 0.22,
+    layers: [{ type: "sawtooth", detune: -6, gain: 0.5 }, { type: "square", gain: 0.42 }, { type: "triangle", gain: 0.24 }],
+  },
+  cosmos: {
+    gain: 0.14, cutoff: 4200, q: 0.6, envStart: 1.2, envTime: 0.3,
+    attack: 0.02, decay: 0.35, sustain: 0.38, release: 0.4, pan: 0.32,
+    layers: [{ type: "sine", gain: 0.36 }, { type: "triangle", gain: 0.24 }, { type: "sine", ratio: 2, gain: 0.32 }, { type: "triangle", ratio: 3, gain: 0.12 }],
+  },
+  noir: {
+    // Rhodes/EP: sine + triangle + light 2nd harmonic, soft attack and long decay
+    gain: 0.16, cutoff: 800, q: 0.6, envStart: 1.5, envTime: 0.18,
+    attack: 0.006, decay: 0.5, sustain: 0.28, release: 0.3, pan: 0.25,
+    layers: [{ type: "sine", gain: 0.72 }, { type: "triangle", gain: 0.26 }, { type: "sine", ratio: 2, gain: 0.07 }],
+  },
+  cavern: {
+    // dark organ: square+triangle+sine, fast attack, high sustain
+    gain: 0.15, cutoff: 900, q: 1.1, envStart: 1.2, envTime: 0.12,
+    attack: 0.008, decay: 0.2, sustain: 0.72, release: 0.16, pan: 0.26,
+    layers: [{ type: "square", gain: 0.48 }, { type: "triangle", gain: 0.24 }, { type: "sine", gain: 0.24 }, { type: "sawtooth", gain: 0.12 }],
+  },
+  festival: {
+    // bright piano/pluck: short attack, quick decay, rich highs
+    gain: 0.15, cutoff: 7000, q: 0.9, envStart: 2.6, envTime: 0.12,
+    attack: 0.003, decay: 0.16, sustain: 0.24, release: 0.18, pan: 0.28,
+    layers: [{ type: "sawtooth", gain: 0.44 }, { type: "triangle", gain: 0.3 }, { type: "sine", gain: 0.2 }, { type: "square", gain: 0.3 }],
+  },
+  tundra: {
+    gain: 0.14, cutoff: 6500, q: 0.5, envStart: 1.2, envTime: 0.22,
+    attack: 0.01, decay: 0.3, sustain: 0.32, release: 0.34, pan: 0.3,
+    layers: [{ type: "sine", gain: 0.34 }, { type: "triangle", gain: 0.18 }, { type: "sine", ratio: 2, gain: 0.34 }, { type: "sine", ratio: 3, gain: 0.22 }, { type: "sine", ratio: 4, gain: 0.1 }],
+  },
+  ice: {
+    // glass keys: sine + 2/3/4 harmonics, crystal ring
+    gain: 0.14, cutoff: 11000, q: 0.5, envStart: 1.4, envTime: 0.2,
+    attack: 0.005, decay: 0.48, sustain: 0.26, release: 0.4, pan: 0.32,
+    layers: [{ type: "sine", gain: 0.22 }, { type: "triangle", gain: 0.12 }, { type: "sine", ratio: 2, gain: 0.5 }, { type: "sine", ratio: 3, gain: 0.34 }, { type: "sine", ratio: 4, gain: 0.2 }, { type: "sine", ratio: 5, gain: 0.1 }],
+  },
+  arcade: {
+    // 8-bit square keys: lots of odd harmonics
+    gain: 0.13, cutoff: 9000, q: 1.8, envStart: 2.8, envTime: 0.08,
+    attack: 0.003, decay: 0.12, sustain: 0.5, release: 0.08, pan: 0.26,
+    layers: [{ type: "square", gain: 0.46 }, { type: "square", detune: 5, gain: 0.2 }, { type: "square", ratio: 2, gain: 0.3 }, { type: "square", ratio: 3, gain: 0.16 }, { type: "sawtooth", gain: 0.2 }],
+  },
+  western: {
+    // detuned honky-tonk piano: two triangles +-6 cents + saw/square
+    gain: 0.15, cutoff: 4600, q: 1.1, envStart: 2.2, envTime: 0.1,
+    attack: 0.003, decay: 0.2, sustain: 0.24, release: 0.13, pan: 0.26,
+    layers: [{ type: "triangle", detune: -6, gain: 0.42 }, { type: "triangle", detune: 6, gain: 0.32 }, { type: "sawtooth", gain: 0.36 }, { type: "square", gain: 0.24 }, { type: "sine", gain: 0.16 }],
+  },
+  bazaar: {
+    // santur/plucked keys: triangle plink + saw/square edge
+    gain: 0.14, cutoff: 6200, q: 2.0, envStart: 2.8, envTime: 0.1,
+    attack: 0.003, decay: 0.16, sustain: 0.22, release: 0.15, pan: 0.3,
+    layers: [{ type: "triangle", gain: 0.36 }, { type: "sawtooth", gain: 0.42 }, { type: "square", gain: 0.22 }, { type: "sine", gain: 0.2 }],
+  },
+  lullaby: {
+    // celesta/music box: sine + 2/3/4 harmonics
+    gain: 0.14, cutoff: 9000, q: 0.5, envStart: 1.4, envTime: 0.18,
+    attack: 0.004, decay: 0.46, sustain: 0.2, release: 0.4, pan: 0.28,
+    layers: [{ type: "sine", gain: 0.24 }, { type: "sine", ratio: 2, gain: 0.5 }, { type: "sine", ratio: 3, gain: 0.34 }, { type: "sine", ratio: 4, gain: 0.18 }, { type: "triangle", gain: 0.12 }],
+  },
+  cyber: {
+    // clav/saw: sharp saw+square detuned, high Q, short decay
+    gain: 0.14, cutoff: 6500, q: 2.2, envStart: 3.0, envTime: 0.08,
+    attack: 0.003, decay: 0.14, sustain: 0.34, release: 0.1, pan: 0.3,
+    layers: [{ type: "sawtooth", gain: 0.4 }, { type: "square", gain: 0.3 }, { type: "sawtooth", detune: 10, gain: 0.28 }, { type: "square", ratio: 2, gain: 0.26 }, { type: "sawtooth", ratio: 3, gain: 0.12 }],
+  },
+  orchestra: {
+    // strings/harpsichord: dense saw +-7 cents + square, medium attack
+    gain: 0.15, cutoff: 5200, q: 1.0, envStart: 1.8, envTime: 0.14,
+    attack: 0.016, decay: 0.2, sustain: 0.5, release: 0.18, pan: 0.26,
+    layers: [{ type: "sawtooth", detune: -7, gain: 0.38 }, { type: "sawtooth", detune: 7, gain: 0.38 }, { type: "square", gain: 0.28 }, { type: "triangle", gain: 0.2 }],
+  },
+}
+
+/**
+ * v2.9: Перкуссия (perc) — второй ритмический слой. 5 голосов:
+ * conga/bongo (мембраны с питч-бендом), tambourine (шумовые джинглы),
+ * clave (деревянный клик ~2.3 кГц), woodblock (деревянный ~1 кГц).
+ */
+const PERC_CONFIG = {
+  conga: { f0: 175, f1: 112, drop: 0.12, dur: 0.36, gain: 0.5, attack: 0.004, click: 0.12, clickF: 900, pan: -0.16 },
+  bongo: { f0: 320, f1: 225, drop: 0.08, dur: 0.26, gain: 0.4, attack: 0.003, click: 0.16, clickF: 1500, pan: 0.22 },
+  tambourine: { hp: 4800, bp: 7200, q: 1.1, dur: 0.3, gain: 0.55, attack: 0.004, pan: 0.3 },
+  clave: { freq: 2350, ratio: 2.02, dur: 0.075, gain: 0.55, pan: 0.12 },
+  woodblock: { freq: 1020, ratio: 2.6, dur: 0.095, gain: 0.5, pan: -0.22 },
+}
+
+/**
  * Профили ударных и атмосферы для НОВЫХ тембров v2.4 (cosmos/noir/cavern/festival/tundra).
  * night/forest/battle по-прежнему используют свои ветки в методах _playKick/_playSnare/… —
  * это гарантирует неизменность их звучания. Для новых стилей параметры берутся отсюда:
@@ -1392,6 +1520,10 @@ function padBufferHold(score) {
  */
 function sampleSpecFor(event, style, spb, sr, padHold, midiOverride) {
   if (event.kind === "drum") {
+    // v2.9: перкуссия — отдельная шина perc и свои one-shot буферы.
+    if (event.track === "perc") {
+      return { key: `q|${style}|${sr}|${event.drum}`, family: "perc", id: event.drum, track: "perc" }
+    }
     const id = drumSampleId(event)
     return { key: `d|${style}|${sr}|${id}`, family: "drum", id, track: "drums" }
   }
@@ -1416,10 +1548,18 @@ function sampleSpecFor(event, style, spb, sr, padHold, midiOverride) {
       }
       case "riser": {
         const hold = clamp(quantizeSeconds(clamp((Number(event.dur) || 4) * spb, 0.6, 16), 0.02), 0.02, 16)
-        return { key: `x|${style}|${sr}|riser|${hold}`, family: "riser", hold, track: "texture" }
+        return { key: `x|${style}|${sr}|riser|${hold}`, family: "riser", hold, track: event.track === "fx" ? "fx" : "texture" }
       }
       case "impact":
-        return { key: `x|${style}|${sr}|impact`, family: "impact", track: "texture" }
+        return { key: `x|${style}|${sr}|impact`, family: "impact", track: event.track === "fx" ? "fx" : "texture" }
+      case "reverse": {
+        const hold = clamp(quantizeSeconds(clamp((Number(event.dur) || 2) * spb, 0.3, 8), 0.02), 0.02, 8)
+        return { key: `x|${style}|${sr}|reverse|${hold}`, family: "reverse", hold, track: "fx" }
+      }
+      case "downlift": {
+        const hold = clamp(quantizeSeconds(clamp((Number(event.dur) || 2) * spb, 0.4, 8), 0.02), 0.02, 8)
+        return { key: `x|${style}|${sr}|downlift|${hold}`, family: "downlift", hold, track: "fx" }
+      }
       default:
         return null
     }
@@ -1429,6 +1569,11 @@ function sampleSpecFor(event, style, spb, sr, padHold, midiOverride) {
   if (track === "chords") {
     if (!Number.isFinite(midiOverride)) return null
     return { key: `c|${style}|${sr}|${midiOverride}|${padHold}`, family: "chords", midi: midiOverride, hold: padHold, track: "chords" }
+  }
+  if (track === "keys") {
+    if (!Number.isFinite(midiOverride)) return null
+    const hold = clamp(quantizeSeconds(clamp(Number(event.dur) * spb, 0.05, 8), 0.05), 0.05, 8)
+    return { key: `k|${style}|${sr}|${midiOverride}|${hold}`, family: "keys", midi: midiOverride, hold, track: "keys" }
   }
   const midi = midiOverride !== undefined ? midiOverride : Number(event.midi)
   if (!Number.isFinite(midi)) return null
@@ -1460,7 +1605,7 @@ function collectSampleJobs(score, sampleRate) {
     if (spec && !jobs.has(spec.key)) jobs.set(spec.key, { ...spec, style, spb })
   }
   for (const event of score.events) {
-    if (event.kind === "note" && event.track === "chords") {
+    if (event.kind === "note" && (event.track === "chords" || event.track === "keys")) {
       const midis = Array.isArray(event.midi) ? event.midi : [event.midi]
       for (const midi of midis) add(sampleSpecFor(event, style, spb, sampleRate, padHold, Number(midi)))
     } else {
@@ -1478,6 +1623,12 @@ function sampleRenderSpec(style, job) {
       const base = job.id.startsWith("tom") ? "tom" : job.id
       return { channels: 2, seconds: seconds[base] ?? 0.62 }
     }
+    case "perc": {
+      const seconds = { conga: 0.5, bongo: 0.4, tambourine: 0.55, clave: 0.16, woodblock: 0.18 }
+      return { channels: 2, seconds: seconds[job.id] ?? 0.45 }
+    }
+    case "keys":
+      return { channels: 2, seconds: job.hold + KEYS_CONFIG[style].release + 0.18 }
     case "chords":
       return { channels: 2, seconds: job.hold + 0.2 }
     case "bass":
@@ -1500,6 +1651,10 @@ function sampleRenderSpec(style, job) {
       return { channels: 1, seconds: job.hold + 0.32 }
     case "impact":
       return { channels: 1, seconds: 1.45 }
+    case "reverse":
+      return { channels: 2, seconds: job.hold + 0.3 }
+    case "downlift":
+      return { channels: 2, seconds: job.hold + 0.34 }
     default:
       return null
   }
@@ -2583,6 +2738,9 @@ export class DawEngine {
         case "chords":
           this._playChords(ctx, graph, event, t)
           return
+        case "keys":
+          this._playKeys(ctx, graph, event, t)
+          return
         case "arp":
           this._playArp(ctx, graph, event, t)
           return
@@ -2595,10 +2753,11 @@ export class DawEngine {
     }
     if (event.kind === "drum") {
       if (event.track === "drums") this._playDrum(ctx, graph, event, t)
+      else if (event.track === "perc") this._playPerc(ctx, graph, event, t)
       return
     }
     if (event.kind === "fx") {
-      if (event.track === "texture") this._playFx(ctx, graph, event, t)
+      if (event.track === "fx" || event.track === "texture") this._playFx(ctx, graph, event, t)
     }
   }
 
@@ -2688,6 +2847,9 @@ export class DawEngine {
         this._playDrum(ctx, graph, { kind: "drum", track: "drums", beat, drum, vel }, 0)
         break
       }
+      case "perc":
+        this._playPerc(ctx, graph, { kind: "drum", track: "perc", beat: 0, drum: job.id, vel }, 0)
+        break
       case "chords":
         // Длинный «sustain»-буфер: атака/спад/фильтр встроены, release — при воспроизведении.
         this._playChords(
@@ -2697,6 +2859,9 @@ export class DawEngine {
           0,
           { hold: job.hold, release: 0.04 },
         )
+        break
+      case "keys":
+        this._playKeys(ctx, graph, { kind: "note", track: "keys", beat: 0, dur: job.hold / job.spb, midi: job.midi, vel }, 0)
         break
       case "bass":
         this._playBass(ctx, graph, { kind: "note", track: "bass", beat: 0, dur: job.hold / job.spb, midi: job.midi, vel }, 0)
@@ -2722,10 +2887,16 @@ export class DawEngine {
         this._playDrone(ctx, graph, { kind: "fx", track: "texture", beat: 0, dur: job.hold / job.spb, fx: "drone", midi: job.midi, vel }, 0)
         break
       case "riser":
-        this._playRiser(ctx, graph, { kind: "fx", track: "texture", beat: 0, dur: job.hold / job.spb, fx: "riser", vel }, 0)
+        this._playRiser(ctx, graph, { kind: "fx", track: job.track, beat: 0, dur: job.hold / job.spb, fx: "riser", vel }, 0)
         break
       case "impact":
-        this._playImpact(ctx, graph, { kind: "fx", track: "texture", beat: 0, dur: 2, fx: "impact", vel }, 0)
+        this._playImpact(ctx, graph, { kind: "fx", track: job.track, beat: 0, dur: 2, fx: "impact", vel }, 0)
+        break
+      case "reverse":
+        this._playReverse(ctx, graph, { kind: "fx", track: "fx", beat: 0, dur: job.hold / job.spb, fx: "reverse", vel }, 0)
+        break
+      case "downlift":
+        this._playDownlift(ctx, graph, { kind: "fx", track: "fx", beat: 0, dur: job.hold / job.spb, fx: "downlift", vel }, 0)
         break
       default:
         return null
@@ -2760,6 +2931,21 @@ export class DawEngine {
       for (const spec of specs) {
         this._playSample(ctx, graph, "chords", sampleCacheGet(spec.key), t, vel, { hold, release })
       }
+      return true
+    }
+
+    if (event.kind === "note" && event.track === "keys") {
+      // Клавишные: все ноты аккорда/фигурации звучат одновременно (как пэд, но
+      // со своим коротким клавишным голосом и без release-автоматизации).
+      const midis = this._chordMidis(event)
+      if (!midis.length) return true
+      const specs = []
+      for (const midi of midis) {
+        const spec = sampleSpecFor(event, style, spb, sr, graph.padHold, midi)
+        if (!spec || !sampleCacheGet(spec.key)) return false
+        specs.push(spec)
+      }
+      for (const spec of specs) this._playSample(ctx, graph, "keys", sampleCacheGet(spec.key), t, vel, null)
       return true
     }
 
@@ -3390,6 +3576,129 @@ export class DawEngine {
     this._src(voice, src, t, t + p.dur + 0.05, Math.min(h * 1.1, Math.max(0, white.duration - 1.1)))
   }
 
+  // ── Перкуссия (v2.9): второй ритмический слой ──
+
+  _playPerc(ctx, graph, event, t) {
+    const vel = clamp(Number(event.vel) || 0.75, 0.05, 1)
+    switch (event.drum) {
+      case "conga":
+        this._playMembrane(ctx, graph, t, vel, PERC_CONFIG.conga)
+        break
+      case "bongo":
+        this._playMembrane(ctx, graph, t, vel, PERC_CONFIG.bongo)
+        break
+      case "tambourine":
+        this._playTambourine(ctx, graph, t, vel)
+        break
+      case "clave":
+        this._playWoodClick(ctx, graph, t, vel, PERC_CONFIG.clave)
+        break
+      case "woodblock":
+        this._playWoodClick(ctx, graph, t, vel, PERC_CONFIG.woodblock)
+        break
+      default:
+        break
+    }
+  }
+
+  /** Мембрана (конга/бонго): синус с питч-бендом + короткий шумовой щелчок атаки. */
+  _playMembrane(ctx, graph, t, vel, p) {
+    const voice = this._newVoice(ctx, graph, "perc", t, p.pan)
+    const out = ctx.createGain()
+    out.gain.value = 0.0001
+    out.connect(voice.head)
+    const osc = ctx.createOscillator()
+    osc.type = "sine"
+    osc.frequency.setValueAtTime(p.f0, t)
+    osc.frequency.exponentialRampToValueAtTime(p.f1, t + p.drop)
+    const g = ctx.createGain()
+    g.gain.value = 1
+    osc.connect(g)
+    g.connect(out)
+    out.gain.setValueAtTime(0.0001, t)
+    out.gain.linearRampToValueAtTime(p.gain * vel, t + p.attack)
+    out.gain.exponentialRampToValueAtTime(0.0001, t + p.dur)
+    const white = graph.buffers.white
+    const src = ctx.createBufferSource()
+    src.buffer = white
+    src.loop = true
+    const hp = ctx.createBiquadFilter()
+    hp.type = "bandpass"
+    hp.frequency.value = p.clickF
+    hp.Q.value = 1.2
+    const ng = ctx.createGain()
+    ng.gain.setValueAtTime(0.0001, t)
+    ng.gain.linearRampToValueAtTime(p.click * vel, t + 0.002)
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.045)
+    src.connect(hp)
+    hp.connect(ng)
+    ng.connect(voice.head)
+    voice.nodes.push(out, osc, g, src, hp, ng)
+    this._src(voice, osc, t, t + p.dur + 0.05)
+    this._src(voice, src, t, t + 0.08, Math.min(0.4, Math.max(0, white.duration - 0.2)))
+  }
+
+  /** Тамбурин: три шумовых «джингл»-всплеска через highpass+bandpass. */
+  _playTambourine(ctx, graph, t, vel) {
+    const p = PERC_CONFIG.tambourine
+    const voice = this._newVoice(ctx, graph, "perc", t, p.pan)
+    const white = graph.buffers.white
+    for (const [offset, level] of [[0, 1], [0.012, 0.55], [0.024, 0.32]]) {
+      const src = ctx.createBufferSource()
+      src.buffer = white
+      src.loop = true
+      const hp = ctx.createBiquadFilter()
+      hp.type = "highpass"
+      hp.frequency.value = p.hp
+      const bp = ctx.createBiquadFilter()
+      bp.type = "bandpass"
+      bp.frequency.value = p.bp * (1 + offset * 4)
+      bp.Q.value = p.q
+      const g = ctx.createGain()
+      g.gain.value = 0.0001
+      src.connect(hp)
+      hp.connect(bp)
+      bp.connect(g)
+      g.connect(voice.head)
+      const start = t + offset
+      const dur = Math.max(0.08, p.dur - offset * 2.2)
+      g.gain.setValueAtTime(0.0001, start)
+      g.gain.linearRampToValueAtTime(p.gain * vel * level, start + p.attack)
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur)
+      voice.nodes.push(src, hp, bp, g)
+      this._src(voice, src, start, start + dur + 0.05, Math.min(0.45 + offset * 12, Math.max(0, white.duration - 0.6)))
+    }
+  }
+
+  /** Клаве (2.35 кГц) / вудблок (1.02 кГц): короткий деревянный клик — синус + обертон через bandpass. */
+  _playWoodClick(ctx, graph, t, vel, p) {
+    const voice = this._newVoice(ctx, graph, "perc", t, p.pan)
+    const out = ctx.createGain()
+    out.gain.value = 0.0001
+    out.connect(voice.head)
+    const bp = ctx.createBiquadFilter()
+    bp.type = "bandpass"
+    bp.frequency.value = p.freq
+    bp.Q.value = 1.6
+    bp.connect(out)
+    for (const [ratio, gain] of [[1, 1], [p.ratio, 0.22]]) {
+      const osc = ctx.createOscillator()
+      osc.type = "sine"
+      osc.frequency.setValueAtTime(p.freq * ratio, t)
+      osc.frequency.exponentialRampToValueAtTime(p.freq * ratio * 0.97, t + p.dur * 0.6)
+      const og = ctx.createGain()
+      og.gain.value = gain
+      osc.connect(og)
+      og.connect(bp)
+      voice.nodes.push(osc, og)
+      this._src(voice, osc, t, t + p.dur + 0.04)
+    }
+    out.gain.setValueAtTime(0.0001, t)
+    out.gain.linearRampToValueAtTime(p.gain * vel, t + 0.002)
+    out.gain.exponentialRampToValueAtTime(0.0001, t + p.dur)
+    voice.nodes.push(out, bp)
+  }
+
   // ── Тональные инструменты ──
 
   _playBass(ctx, graph, event, t) {
@@ -3492,6 +3801,57 @@ export class DawEngine {
       })
       voice.nodes.push(out, filter)
       for (const osc of oscs) this._src(voice, osc, t, end + 0.08)
+    }
+  }
+
+  /**
+   * Клавишные (v2.9): полифонический стилевой голос — все ноты аккорда/фигурации
+   * звучат одновременно; короткая/средняя атака и спад (не пэд). Стерео-разброс
+   * по высоте нот, фильтр с огибающей, стилевые слои из KEYS_CONFIG.
+   */
+  _playKeys(ctx, graph, event, t) {
+    const midis = this._chordMidis(event)
+    if (!midis.length) return
+    const cfg = KEYS_CONFIG[graph.style]
+    if (!cfg) return
+    const vel = clamp(Number(event.vel) || 0.75, 0.05, 1)
+    const hold = clamp(Number(event.dur) * graph.spb, 0.05, 8)
+    for (const midi of midis) {
+      const voice = this._newVoice(ctx, graph, "keys", t, cfg.pan * (((midi % 12) - 5.5) / 5.5))
+      const freq = midiToFrequency(midi)
+      const out = ctx.createGain()
+      out.gain.value = 0.0001
+      out.connect(voice.head)
+      const filter = ctx.createBiquadFilter()
+      filter.type = "lowpass"
+      filter.Q.value = cfg.q
+      const fStart = clamp(cfg.cutoff * cfg.envStart, 80, 20000)
+      const fEnd = clamp(cfg.cutoff, 80, 20000)
+      filter.frequency.setValueAtTime(fStart, t)
+      filter.frequency.exponentialRampToValueAtTime(fEnd, t + Math.min(cfg.envTime, Math.max(0.06, hold * 0.7)))
+      filter.connect(out)
+      const oscs = []
+      for (const layer of cfg.layers) {
+        const osc = ctx.createOscillator()
+        osc.type = layer.type
+        osc.frequency.value = freq * (layer.ratio || 1)
+        if (layer.detune) osc.detune.value = layer.detune
+        const gain = ctx.createGain()
+        gain.gain.value = layer.gain
+        osc.connect(gain)
+        gain.connect(filter)
+        voice.nodes.push(osc, gain)
+        oscs.push(osc)
+      }
+      const end = toneEnvelope(out.gain, t, hold, {
+        peak: cfg.gain * vel,
+        attack: cfg.attack,
+        decay: cfg.decay,
+        sustain: cfg.sustain,
+        release: cfg.release,
+      })
+      voice.nodes.push(out, filter)
+      for (const osc of oscs) this._src(voice, osc, t, end + 0.06)
     }
   }
 
@@ -3643,6 +4003,10 @@ export class DawEngine {
       this._playRiser(ctx, graph, event, t)
     } else if (event.fx === "impact") {
       this._playImpact(ctx, graph, event, t)
+    } else if (event.fx === "reverse") {
+      this._playReverse(ctx, graph, event, t)
+    } else if (event.fx === "downlift") {
+      this._playDownlift(ctx, graph, event, t)
     }
   }
 
@@ -3796,7 +4160,8 @@ export class DawEngine {
         ? { peak: 0.43, f0: 240, f1: 7000, q: 1.5, hp: 150, tone0: 140, tone1: 560, toneGain: 0.38 }
         : { peak: 0.45, f0: 280, f1: 5200, q: 1.8, hp: 180, tone0: 110, tone1: 440, toneGain: 0.35 })
     const end = t + hold + 0.18
-    const voice = this._newVoice(ctx, graph, "texture", t, -0.12)
+    const track = event.track === "fx" ? "fx" : "texture"
+    const voice = this._newVoice(ctx, graph, track, t, -0.12)
 
     // Шумовой «взлёт»: bandpass-фильтр едет вверх, громкость растёт к концу.
     const white = graph.buffers.white
@@ -3853,7 +4218,8 @@ export class DawEngine {
       : style === "battle"
         ? { boom: 74, end: 32, boomGain: 0.32, noise: 0.21, splash: 0.22, dur: 1.15 }
         : { boom: 64, end: 32, boomGain: 0.33, noise: 0.2, splash: 0.22, dur: 1.25 })
-    const voice = this._newVoice(ctx, graph, "texture", t, 0)
+    const track = event.track === "fx" ? "fx" : "texture"
+    const voice = this._newVoice(ctx, graph, track, t, 0)
     const white = graph.buffers.white
 
     // Низкий «бум».
@@ -3906,5 +4272,100 @@ export class DawEngine {
     this._src(voice, boom, t, t + p.dur + 0.05)
     this._src(voice, body, t, t + 0.7, 0.2)
     this._src(voice, splash, t, t + 0.65, 0.9)
+  }
+
+  // ── Переходы (v2.9): reverse / downlift на шине fx ──
+
+  /**
+   * Reverse-тарелка: шумовой свелл с нарастанием к концу (обратная тарелка) +
+   * поднимающийся тон. Пик приходится на конец события (вход в следующую секцию).
+   */
+  _playReverse(ctx, graph, event, t) {
+    const vel = clamp(Number(event.vel) || 0.55, 0.05, 1)
+    const hold = clamp((Number(event.dur) || 2) * graph.spb, 0.3, 8)
+    const h = hash01(Math.round(event.beat * 480) * 67 + 811)
+    const end = t + hold
+    const voice = this._newVoice(ctx, graph, "fx", t, 0.14)
+    const white = graph.buffers.white
+    const src = ctx.createBufferSource()
+    src.buffer = white
+    src.loop = true
+    const hp = ctx.createBiquadFilter()
+    hp.type = "highpass"
+    hp.frequency.setValueAtTime(1800 + h * 700, t)
+    hp.frequency.exponentialRampToValueAtTime(5200, end)
+    const bp = ctx.createBiquadFilter()
+    bp.type = "bandpass"
+    bp.frequency.setValueAtTime(3000, t)
+    bp.frequency.exponentialRampToValueAtTime(8200, end)
+    bp.Q.value = 0.8
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.55 * vel, Math.max(t + 0.03, end - 0.02))
+    g.gain.exponentialRampToValueAtTime(0.0001, end + 0.09)
+    src.connect(hp)
+    hp.connect(bp)
+    bp.connect(g)
+    g.connect(voice.head)
+
+    // Тональный «подъём» (обратный колокольчик/свист) — тише шума.
+    const osc = ctx.createOscillator()
+    osc.type = "sine"
+    osc.frequency.setValueAtTime(520, t)
+    osc.frequency.exponentialRampToValueAtTime(1560, end)
+    const og = ctx.createGain()
+    og.gain.setValueAtTime(0.0001, t)
+    og.gain.exponentialRampToValueAtTime(0.1 * vel, Math.max(t + 0.03, end - 0.02))
+    og.gain.exponentialRampToValueAtTime(0.0001, end + 0.07)
+    osc.connect(og)
+    og.connect(voice.head)
+
+    voice.nodes.push(src, hp, bp, g, osc, og)
+    this._src(voice, src, t, end + 0.12, Math.min(h * 0.8, Math.max(0, white.duration - hold - 0.4)))
+    this._src(voice, osc, t, end + 0.09)
+  }
+
+  /**
+   * Downlift: нисходящий шумовой свип (bandpass 4200→320 Гц) + падающий тон
+   * (240→62 Гц). Быстрая атака, спад к концу события.
+   */
+  _playDownlift(ctx, graph, event, t) {
+    const vel = clamp(Number(event.vel) || 0.55, 0.05, 1)
+    const hold = clamp((Number(event.dur) || 2) * graph.spb, 0.4, 8)
+    const h = hash01(Math.round(event.beat * 480) * 71 + 907)
+    const end = t + hold
+    const voice = this._newVoice(ctx, graph, "fx", t, -0.1)
+    const white = graph.buffers.white
+    const src = ctx.createBufferSource()
+    src.buffer = white
+    src.loop = true
+    const bp = ctx.createBiquadFilter()
+    bp.type = "bandpass"
+    bp.frequency.setValueAtTime(3600 + h * 900, t)
+    bp.frequency.exponentialRampToValueAtTime(320, end)
+    bp.Q.value = 0.9
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(0.42 * vel, t + 0.022)
+    g.gain.exponentialRampToValueAtTime(0.0001, end)
+    src.connect(bp)
+    bp.connect(g)
+    g.connect(voice.head)
+
+    // Падающий тон (низкий «у-у-ух»).
+    const osc = ctx.createOscillator()
+    osc.type = "sine"
+    osc.frequency.setValueAtTime(240 * (1 + h * 0.12), t)
+    osc.frequency.exponentialRampToValueAtTime(62, end)
+    const og = ctx.createGain()
+    og.gain.setValueAtTime(0.0001, t)
+    og.gain.exponentialRampToValueAtTime(0.14 * vel, t + 0.03)
+    og.gain.exponentialRampToValueAtTime(0.0001, end)
+    osc.connect(og)
+    og.connect(voice.head)
+
+    voice.nodes.push(src, bp, g, osc, og)
+    this._src(voice, src, t, end + 0.06, Math.min(0.6 + h * 0.8, Math.max(0, white.duration - hold - 0.4)))
+    this._src(voice, osc, t, end + 0.05)
   }
 }

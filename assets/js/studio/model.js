@@ -20,7 +20,11 @@ import {
   TRACKS,
   TRACK_IDS,
   DRUM_KINDS,
+  PERC_KINDS,
   FX_KINDS,
+  ATMOSPHERE_FX_KINDS,
+  TRANSITION_FX_KINDS,
+  isTrackInStyle,
   DEFAULT_CLIP_DENSITY,
   DEFAULT_CLIP_VARIATION,
   generateClip,
@@ -55,9 +59,9 @@ const DEFAULT_DENSITY = Number.isFinite(DEFAULT_CLIP_DENSITY) ? DEFAULT_CLIP_DEN
 const DEFAULT_VARIATION = Number.isFinite(DEFAULT_CLIP_VARIATION) ? DEFAULT_CLIP_VARIATION : 0.45
 const STUDIO_BARS = [1, 2, 4, 8]
 const TRACK_INDEX = Object.fromEntries(TRACK_IDS.map((id, index) => [id, index]))
-const DEFAULT_VELOCITY = { drums: 0.7, bass: 0.75, chords: 0.55, arp: 0.6, melody: 0.7, texture: 0.4 }
-const DEFAULT_MIDI_OFFSET = { bass: -12, chords: 0, arp: 12, melody: 12 }
-const DEFAULT_NOTE_DUR = { bass: 0.5, chords: 2, arp: 0.25, melody: 1 }
+const DEFAULT_VELOCITY = { drums: 0.7, perc: 0.7, bass: 0.75, chords: 0.55, keys: 0.58, arp: 0.6, melody: 0.7, fx: 0.62, texture: 0.4 }
+const DEFAULT_MIDI_OFFSET = { bass: -12, chords: 0, keys: 12, arp: 12, melody: 12 }
+const DEFAULT_NOTE_DUR = { bass: 0.5, chords: 2, keys: 0.5, arp: 0.25, melody: 1 }
 const TEXTURE_DEFAULT_DUR = 1
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -365,6 +369,7 @@ function fitEventsToLength(events, len) {
  * обрезается до первых 4 долей (это честно отражено в info).
  */
 function renderStudioClip(project, { trackId, character, bars, seed, density, variation }) {
+  // Как раньше: для клипа в 1 такт берём двухтактовый паттерн и обрезаем до 4 долей.
   const synthBars = bars === 1 ? 2 : bars
   const synth = {
     seed,
@@ -389,9 +394,21 @@ function renderStudioClip(project, { trackId, character, bars, seed, density, va
   let info = { algorithm: String(generated.info.algorithm), summary: String(generated.info.summary) }
   if (synthBars !== bars) {
     events = fitEventsToLength(events, bars * 4)
+    // v2.9: переход на границе 2-тактового паттерна мог оказаться за пределами первого такта —
+    // для 1-тактового fx-клипа переносим его на границу такта (клип не должен быть пустым).
+    if (trackId === "fx" && events.length === 0) {
+      const fx = character === "build" ? "riser" : character === "chorus" ? "impact" : "reverse"
+      events =
+        fx === "impact"
+          ? [{ kind: "fx", beat: 0, dur: 0.625, fx, vel: r3(clamp(0.56 + variation * 0.18 + 0.14, 0.5, 0.9)) }]
+          : [{ kind: "fx", beat: 2, dur: 2, fx, vel: r3(clamp(0.56 + variation * 0.18 + 0.1, 0.5, 0.9)) }]
+    }
     info = {
       algorithm: `${info.algorithm} · 1 такт`,
-      summary: `${info.summary} Для клипа длиной 1 такт взята первая половина двухтактового паттерна.`,
+      summary:
+        trackId === "fx"
+          ? `${info.summary} Для fx-клипа длиной 1 такт переход перенесён на границу такта.`
+          : `${info.summary} Для клипа длиной 1 такт взята первая половина двухтактового паттерна.`,
     }
   }
   return { events, info }
@@ -760,7 +777,8 @@ function planBaseMiddle({ form, target, units, coldStart, maxSections, rng }) {
 
 const energyIn = (rng, lo, hi) => Math.round(clamp(lo + rng() * (hi - lo), lo, hi) * 1000) / 1000
 function introEnergy(mode, rng) {
-  if (mode === "atmo") return energyIn(rng, 0.4, 0.48)
+  // Атмосферное intro: .40–.47 (строго ниже порога perc .48 — перкуссия в intro не звучит).
+  if (mode === "atmo") return energyIn(rng, 0.4, 0.47)
   if (rng() < 0.22) return energyIn(rng, 0.18, 0.195)
   return energyIn(rng, 0.22, 0.34)
 }
@@ -948,10 +966,18 @@ function composeBaseForBars({ seed, style, form, mix, target, customTimbre = nul
     const startBeat = cursor
     const len = section.bars * 4
     for (const track of TRACKS) {
+      // v2.9: стилевая палитра — perc/keys вне палитры стиля в основе не создаются.
+      if (!isTrackInStyle(track.id, style)) continue
+      // Клавишные — ритмическая гармония разгона/припева: в intro/outro не добавляем
+      // (иначе полное/финальное outro получало бы keys сверх заявленных слоёв).
+      if (track.id === "keys" && (section.type === "intro" || section.type === "outro")) continue
       if (!(section.energy >= track.minEnergy)) continue
       const baseClip = genClips[`${track.id}:${section.id}`]
       if (!baseClip) continue
       const generated = generateClip(genProject, track.id, section.id).events
+      // fx: клип только если в секции есть переходы; perc молчит в intro/outro —
+      // пустые клипы не создаём (перкуссия не должна попадать во вступление/финал).
+      if ((track.id === "fx" || track.id === "perc") && generated.length === 0) continue
       clips.push({
         id: `clip-${nextId}`,
         trackId: track.id,
@@ -1305,7 +1331,10 @@ function convertEventsToTrack(events, fromTrack, toTrack, tonic, len) {
     if (toTrack === "drums") {
       let drum = null
       if (src.kind === "drum") {
-        drum = DRUM_KINDS.includes(src.drum) ? src.drum : "snare"
+        if (DRUM_KINDS.includes(src.drum)) drum = src.drum
+        else if (PERC_KINDS.includes(src.drum)) {
+          drum = { conga: "tom", bongo: "rim", tambourine: "shaker", clave: "rim", woodblock: "rim" }[src.drum] || "rim"
+        } else drum = "snare"
       } else if (src.kind === "note") {
         const m = clampMidi(toFinite(src.midi) ?? tonic)
         if (m < tonic - 4) drum = "kick"
@@ -1313,11 +1342,74 @@ function convertEventsToTrack(events, fromTrack, toTrack, tonic, len) {
         else if (m >= tonic + 24) drum = "openhat"
         else drum = "hat"
       } else if (src.kind === "fx") {
-        const map = { chime: "hat", riser: "crash", impact: "kick", air: "shaker", drone: "tom" }
+        const map = { chime: "hat", riser: "crash", impact: "kick", air: "shaker", drone: "tom", reverse: "crash", downlift: "tom" }
         drum = map[src.fx] || "hat"
       }
       if (!drum) continue
       out.push({ kind: "drum", beat, drum, vel })
+      continue
+    }
+
+    if (toTrack === "perc") {
+      let drum = null
+      if (src.kind === "drum") {
+        if (PERC_KINDS.includes(src.drum)) drum = src.drum
+        else if (DRUM_KINDS.includes(src.drum)) {
+          drum = { kick: "conga", snare: "bongo", clap: "tambourine", rim: "clave", hat: "tambourine", openhat: "tambourine", tom: "conga", shaker: "tambourine", crash: "woodblock" }[src.drum] || "conga"
+        } else drum = "conga"
+      } else if (src.kind === "note") {
+        const m = clampMidi(toFinite(src.midi) ?? tonic)
+        if (m < tonic - 4) drum = "conga"
+        else if (m < tonic + 5) drum = "bongo"
+        else if (m < tonic + 12) drum = "tambourine"
+        else if (m < tonic + 24) drum = "clave"
+        else drum = "tambourine"
+      } else if (src.kind === "fx") {
+        const map = { chime: "clave", riser: "tambourine", impact: "conga", air: "tambourine", drone: "conga", reverse: "tambourine", downlift: "woodblock" }
+        drum = map[src.fx] || "tambourine"
+      }
+      if (!drum) continue
+      out.push({ kind: "drum", beat, dur: 0.25, drum, vel })
+      continue
+    }
+
+    if (toTrack === "fx") {
+      let fx = null
+      let desiredDur = 1.5
+      let fxMidi
+      if (src.kind === "fx") {
+        fx = FX_KINDS.includes(src.fx) ? src.fx : "riser"
+        desiredDur = clamp(srcDur === null ? (fx === "impact" ? 0.625 : 1.5) : srcDur, 0.25, 4)
+        if (src.midi !== undefined && Number.isInteger(src.midi) && src.midi >= 0 && src.midi <= 127) fxMidi = src.midi
+      } else if (src.kind === "note") {
+        const m = clampMidi(toFinite(src.midi) ?? tonic + 12)
+        if (m < tonic - 4) { fx = "impact"; desiredDur = 0.625 }
+        else if (m >= tonic + 12) { fx = "riser"; desiredDur = 1.5 }
+        else { fx = "reverse"; desiredDur = 1.5 }
+      } else if (src.kind === "drum") {
+        switch (src.drum) {
+          case "conga":
+          case "bongo":
+          case "kick":
+          case "tom":
+            fx = "impact"; desiredDur = 0.625; break
+          case "crash":
+          case "openhat":
+            fx = "riser"; desiredDur = 1.5; break
+          case "snare":
+          case "clap":
+          case "rim":
+          case "tambourine":
+            fx = "reverse"; desiredDur = 1.5; break
+          default:
+            fx = "downlift"; desiredDur = 1.5
+        }
+      }
+      if (!fx) continue
+      const dur = r3(Math.min(Math.max(desiredDur, 0.25), Math.max(0.25, len - beat)))
+      const event = { kind: "fx", beat, dur, fx, vel }
+      if (fxMidi !== undefined) event.midi = fxMidi
+      out.push(event)
       continue
     }
 
@@ -1374,6 +1466,22 @@ function convertEventsToTrack(events, fromTrack, toTrack, tonic, len) {
             fx = "riser"
             desiredDur = 1.5
             break
+          case "conga":
+          case "bongo":
+            fx = "impact"
+            desiredDur = 0.75
+            break
+          case "tambourine":
+          case "clave":
+            fx = "chime"
+            chimeMidi = tonic + 24
+            desiredDur = 0.75
+            break
+          case "woodblock":
+            fx = "chime"
+            chimeMidi = tonic + 24
+            desiredDur = 1
+            break
           default:
             fx = "chime"
             chimeMidi = tonic + 24
@@ -1402,6 +1510,10 @@ function convertEventsToTrack(events, fromTrack, toTrack, tonic, len) {
         midi = tonic + 12
       } else if (src.fx === "impact") {
         midi = tonic - 12
+      } else if (src.fx === "reverse") {
+        midi = tonic + 12
+      } else if (src.fx === "downlift") {
+        midi = tonic - 12
       } else {
         midi = tonic
       }
@@ -1424,7 +1536,8 @@ function convertEventsToTrack(events, fromTrack, toTrack, tonic, len) {
     if (midi === undefined) continue
     const maxDur = Math.max(0.05, len - beat)
     const dur = r3(Math.min(Math.max(desiredDur, 0.05), maxDur))
-    out.push({ kind: "note", beat, dur, midi: clampMidi(midi), vel })
+    const outMidi = toTrack === "keys" ? clamp(Math.round(midi), 48, 88) : clampMidi(midi)
+    out.push({ kind: "note", beat, dur, midi: outMidi, vel })
   }
   return sortByBeat(out)
 }
@@ -1512,7 +1625,7 @@ export function setBpm(project, bpm) {
 //  Редактор событий
 // ────────────────────────────────────────────────────────────────────────────
 
-function buildDefaultEvent(trackId, input, len, tonic) {
+function buildDefaultEvent(trackId, input, len, tonic, character = "verse") {
   const beat = clampEditBeat(toFinite(input.beat) ?? 0, len)
   const vel = r3(clamp(toFinite(input.vel) ?? DEFAULT_VELOCITY[trackId] ?? 0.7, 0.05, 1))
 
@@ -1520,9 +1633,20 @@ function buildDefaultEvent(trackId, input, len, tonic) {
     const drum = DRUM_KINDS.includes(input.drum) ? input.drum : "snare"
     return { kind: "drum", beat, drum, vel }
   }
+  if (trackId === "perc") {
+    const drum = PERC_KINDS.includes(input.drum) ? input.drum : PERC_KINDS[0]
+    return { kind: "drum", beat, dur: 0.25, drum, vel }
+  }
   const durInput = toFinite(input.dur)
+  if (trackId === "fx") {
+    const defaultFx = character === "build" ? "riser" : character === "chorus" ? "impact" : character === "outro" ? "downlift" : "reverse"
+    const fx = TRANSITION_FX_KINDS.includes(input.fx) ? input.fx : defaultFx
+    const defDur = fx === "impact" ? 0.625 : 1.5
+    const dur = snapEditDur(durInput === null ? defDur : durInput, beat, len)
+    return { kind: "fx", beat, dur, fx, vel }
+  }
   if (trackId === "texture") {
-    const fx = FX_KINDS.includes(input.fx) ? input.fx : "chime"
+    const fx = ATMOSPHERE_FX_KINDS.includes(input.fx) ? input.fx : "chime"
     const dur = snapEditDur(durInput === null ? TEXTURE_DEFAULT_DUR : durInput, beat, len)
     const event = { kind: "fx", beat, dur, fx, vel }
     if (fx === "chime") {
@@ -1534,7 +1658,8 @@ function buildDefaultEvent(trackId, input, len, tonic) {
   const defMidi = tonic + (DEFAULT_MIDI_OFFSET[trackId] ?? 0)
   const defDur = DEFAULT_NOTE_DUR[trackId] ?? 0.5
   const m = toFinite(input.midi)
-  const midi = clampMidi(m === null ? defMidi : m)
+  const rawMidi = m === null ? defMidi : m
+  const midi = trackId === "keys" ? Math.round(clamp(rawMidi, 48, 88)) : clampMidi(rawMidi)
   const dur = snapEditDur(durInput === null ? defDur : durInput, beat, len)
   return { kind: "note", beat, dur, midi, vel }
 }
@@ -1553,6 +1678,11 @@ function updateSingleEvent(trackId, before, patch, len, tonic) {
     if (patch.drum !== undefined && DRUM_KINDS.includes(patch.drum)) drum = patch.drum
     return { kind: "drum", beat, drum, vel }
   }
+  if (trackId === "perc") {
+    let drum = PERC_KINDS.includes(base.drum) ? base.drum : PERC_KINDS[0]
+    if (patch.drum !== undefined && PERC_KINDS.includes(patch.drum)) drum = patch.drum
+    return { kind: "drum", beat, dur: 0.25, drum, vel }
+  }
 
   const baseDur = toFinite(base.dur)
   const patchDur = toFinite(patch.dur)
@@ -1561,9 +1691,18 @@ function updateSingleEvent(trackId, before, patch, len, tonic) {
     // Явно заданная длительность квантуется к 0.25 и не меньше 0.25.
     dur = Math.max(0.25, Math.round(patchDur * 4) / 4)
   } else {
-    dur = baseDur !== null && baseDur > 0 ? baseDur : trackId === "texture" ? TEXTURE_DEFAULT_DUR : DEFAULT_NOTE_DUR[trackId] ?? 0.5
+    dur = baseDur !== null && baseDur > 0 ? baseDur : trackId === "texture" ? TEXTURE_DEFAULT_DUR : trackId === "fx" ? 1.5 : DEFAULT_NOTE_DUR[trackId] ?? 0.5
   }
   dur = r3(clamp(dur, 0.05, Math.max(0.05, len - beat)))
+
+  if (trackId === "fx") {
+    let fx = FX_KINDS.includes(base.fx) ? base.fx : "riser"
+    if (patch.fx !== undefined && TRANSITION_FX_KINDS.includes(patch.fx)) fx = patch.fx
+    const event = { kind: "fx", beat, dur, fx, vel }
+    if (Number.isInteger(base.midi) && base.midi >= 0 && base.midi <= 127) event.midi = base.midi
+    if (patch.midi !== undefined && Number.isInteger(patch.midi) && patch.midi >= 0 && patch.midi <= 127) event.midi = patch.midi
+    return event
+  }
 
   if (trackId === "texture") {
     let fx = FX_KINDS.includes(base.fx) ? base.fx : "chime"
@@ -1607,7 +1746,7 @@ export function addEvent(project, clipId, event = {}) {
   const bars = validStudioBars(clip.bars) ?? 2
   const len = bars * 4
   const input = isPlainObject(event) ? event : {}
-  const built = buildDefaultEvent(trackId, input, len, tonicOf(next))
+  const built = buildDefaultEvent(trackId, input, len, tonicOf(next), clip.character)
   const existing = Array.isArray(clip.events) ? clip.events.map((item) => clone(item)) : []
   clip.events = sortByBeat([...existing, built])
   clip.edited = true
@@ -1718,8 +1857,16 @@ function isValidStudioEvent(trackId, event) {
   if (trackId === "drums") {
     return event.kind === "drum" && DRUM_KINDS.includes(event.drum)
   }
+  if (trackId === "perc") {
+    return event.kind === "drum" && PERC_KINDS.includes(event.drum)
+  }
   const dur = toFinite(event.dur)
   if (dur === null || dur <= 0) return false
+  if (trackId === "fx") {
+    if (event.kind !== "fx" || !FX_KINDS.includes(event.fx)) return false
+    if (event.fx === "chime") return Number.isInteger(event.midi) && event.midi >= 0 && event.midi <= 127
+    return true
+  }
   if (trackId === "texture") {
     if (event.kind !== "fx" || !FX_KINDS.includes(event.fx)) return false
     if (event.fx === "chime") return Number.isInteger(event.midi) && event.midi >= 0 && event.midi <= 127
@@ -1868,6 +2015,29 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
       continue
     }
 
+    if (trackId === "perc") {
+      if (raw.kind !== "drum" || !PERC_KINDS.includes(raw.drum)) continue
+      out.push({ kind: "drum", beat, dur: 0.25, drum: raw.drum, vel })
+      continue
+    }
+
+    if (trackId === "fx") {
+      if (raw.kind !== "fx") continue
+      const fx = FX_KINDS.includes(raw.fx) ? raw.fx : "riser"
+      const rawDur = toFinite(raw.dur)
+      const baseDur = rawDur === null || rawDur <= 0 ? (fx === "impact" ? 0.625 : 1.5) : rawDur
+      const dur = clampStoredDur(baseDur, beat, len)
+      const event = { kind: "fx", beat, dur, fx, vel }
+      if (fx === "chime") {
+        const m = toFinite(raw.midi)
+        event.midi = m === null ? clampMidi(tonic + 24) : clampMidi(m)
+      } else if (Number.isInteger(raw.midi) && raw.midi >= 0 && raw.midi <= 127) {
+        event.midi = raw.midi
+      }
+      out.push(event)
+      continue
+    }
+
     if (trackId === "texture") {
       if (raw.kind !== "fx") continue
       const fx = FX_KINDS.includes(raw.fx) ? raw.fx : "chime"
@@ -1886,7 +2056,7 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
       continue
     }
 
-    // bass | chords | arp | melody
+    // bass | chords | keys | arp | melody
     if (raw.kind !== "note") continue
     const rawMidi = toFinite(raw.midi)
     if (rawMidi === null) continue
@@ -1894,7 +2064,7 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
     const defaultDur = DEFAULT_NOTE_DUR[trackId] ?? 0.5
     const baseDur = rawDur === null || rawDur <= 0 ? defaultDur : rawDur
     const dur = clampStoredDur(baseDur, beat, len)
-    out.push({ kind: "note", beat, dur, midi: clampMidi(rawMidi), vel })
+    out.push({ kind: "note", beat, dur, midi: trackId === "keys" ? Math.round(clamp(rawMidi, 48, 88)) : clampMidi(rawMidi), vel })
   }
   return sortByBeat(out)
 }

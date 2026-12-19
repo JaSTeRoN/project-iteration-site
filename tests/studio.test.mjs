@@ -18,7 +18,10 @@ import {
   TRACKS,
   TRACK_IDS,
   DRUM_KINDS,
+  PERC_KINDS,
   FX_KINDS,
+  isTrackInStyle,
+  TRACK_STYLES,
   DEFAULT_CLIP_DENSITY,
   DEFAULT_CLIP_VARIATION,
   defaultMix,
@@ -105,7 +108,14 @@ function assertValidEvent(trackId, event, len, tag = "") {
     assert.deepEqual(Object.keys(event).sort(), ["beat", "drum", "kind", "vel"], `${tag}: поля drum`)
     return
   }
-  if (trackId === "texture") {
+  if (trackId === "perc") {
+    assert.equal(event.kind, "drum", `${tag}: kind`)
+    assert.ok(PERC_KINDS.includes(event.drum), `${tag}: перкуссия ${event.drum}`)
+    assert.equal(event.dur, 0.25, `${tag}: perc dur`)
+    assert.deepEqual(Object.keys(event).sort(), ["beat", "drum", "dur", "kind", "vel"], `${tag}: поля perc`)
+    return
+  }
+  if (trackId === "texture" || trackId === "fx") {
     assert.equal(event.kind, "fx", `${tag}: kind`)
     assert.ok(FX_KINDS.includes(event.fx), `${tag}: fx ${event.fx}`)
     assert.ok(Number.isFinite(event.dur) && event.dur > 0, `${tag}: dur ${event.dur}`)
@@ -270,7 +280,7 @@ test("studio/model.js — чистый ESM: только относительн�
 //  createStudioProject
 // ────────────────────────────────────────────────────────────────────────────
 
-test("createStudioProject: дефолт — 24 клипа, 6 дорожек, 20 тактов, 575 событий; как v1-основа", () => {
+test("createStudioProject: v2.9 дефолт — 32 клипа, 9 дорожек, 20 тактов, 707 событий; night-палитра без perc", () => {
   const project = createStudioProject()
   assertStudioProject(project, "default")
   assert.equal(project.version, 2)
@@ -285,20 +295,22 @@ test("createStudioProject: дефолт — 24 клипа, 6 дорожек, 20 
   assert.equal(project.bars, 20)
   assert.deepEqual(project.mix, defaultMix())
 
-  assert.equal(project.clips.length, 24, "24 активных клипа на дефолте")
-  assert.equal(project.nextClipId, 25)
-  assert.deepEqual(project.clips.map((c) => c.id), Array.from({ length: 24 }, (_, i) => `clip-${i + 1}`))
-  // Состав по секциям: 2 + 4 + 6 + 4 + 6 + 2.
+  assert.equal(project.clips.length, 32, "32 активных клипа на дефолте")
+  assert.equal(project.nextClipId, 33)
+  assert.deepEqual(project.clips.map((c) => c.id), Array.from({ length: 32 }, (_, i) => `clip-${i + 1}`))
+  // Состав по секциям (v2.9): intro 3 (bass/chords/fx), verse 5 (+fx), chorus 8 (+keys+fx; без perc — night),
+  // outro 3. Итого 3 + 5 + 8 + 5 + 8 + 3 = 32 клипа.
   const perSection = {}
   for (const clip of project.clips) {
     perSection[clip.character] = perSection[clip.character] || []
     perSection[clip.character].push(clip.trackId)
   }
-  assert.deepEqual(perSection.intro, ["bass", "chords"])
-  assert.deepEqual(perSection.verse, ["drums", "bass", "chords", "texture", "drums", "bass", "chords", "texture"], "два куплета по 4 активных слоя")
-  assert.deepEqual(perSection.chorus, [...TRACK_IDS, ...TRACK_IDS], "два припева, в каждом все шесть дорожек")
-  assert.deepEqual(perSection.outro, ["bass", "chords"])
-  assert.deepEqual(project.clips.map((c) => [c.character, c.startBeat, c.bars]).filter((_, i) => [0, 2, 6, 12, 16, 22].includes(i)), [
+  assert.deepEqual(perSection.intro, ["bass", "chords", "fx"])
+  assert.deepEqual(perSection.verse, ["drums", "bass", "chords", "fx", "texture", "drums", "bass", "chords", "fx", "texture"], "два куплета по 5 клипов (добавлен fx)")
+  const chorusNight = ["drums", "bass", "chords", "keys", "arp", "melody", "fx", "texture"]
+  assert.deepEqual(perSection.chorus, [...chorusNight, ...chorusNight], "два припева: 7 непрерывных слоёв (без perc в night) + fx")
+  assert.deepEqual(perSection.outro, ["bass", "chords", "fx"])
+  assert.deepEqual(project.clips.map((c) => [c.character, c.startBeat, c.bars]).filter((_, i) => [0, 3, 8, 16, 21, 29].includes(i)), [
     ["intro", 0, 2],
     ["verse", 8, 4],
     ["chorus", 24, 4],
@@ -321,12 +333,11 @@ test("createStudioProject: дефолт — 24 клипа, 6 дорожек, 20 
   }
   assert.equal(cursor, 80)
 
-  // События = ровно v1-основа (активные слои), только разложены по клипам.
+  // События = v1-основа без perc (night-палитра студии не содержит перкуссию); остальные дорожки совпадают.
   const v1 = createProject()
   const v1Score = compileV1Score(v1)
   const studioScore = compileStudioScore(project)
-  assert.equal(studioScore.events.length, 575)
-  assert.equal(studioScore.events.length, v1Score.events.length)
+  assert.equal(studioScore.events.length, 707)
   assert.equal(studioScore.totalBeats, 80)
   assert.equal(studioScore.mode, "studio")
   assert.equal(studioScore.style, "night")
@@ -336,19 +347,20 @@ test("createStudioProject: дефолт — 24 клипа, 6 дорожек, 20 
   assert.equal(studioScore.form, "classic")
   assert.equal(studioScore.seed, 4821)
   assert.deepEqual(studioScore.progression, [0, 5, 2, 6])
-  assert.deepEqual(countByTrack(studioScore.events), { drums: 249, bass: 126, chords: 70, arp: 72, melody: 39, texture: 19 })
-  assert.deepEqual(countByTrack(v1Score.events), countByTrack(studioScore.events))
+  assert.deepEqual(countByTrack(studioScore.events), { drums: 249, perc: 0, bass: 126, chords: 70, keys: 128, arp: 72, melody: 39, fx: 6, texture: 17 })
+  assert.equal(v1Score.events.length, 792, "v1: все 9 дорожек, включая perc в chorus/части куплетов")
+  assert.deepEqual(countByTrack(v1Score.events), { drums: 249, perc: 85, bass: 126, chords: 70, keys: 128, arp: 72, melody: 39, fx: 6, texture: 17 })
   const normalizeEvent = (event) =>
     JSON.stringify({ kind: event.kind, beat: r3(event.beat), dur: event.dur, midi: event.midi, drum: event.drum, fx: event.fx, vel: event.vel, track: event.track })
   assert.deepEqual(
     studioScore.events.map(normalizeEvent).sort(),
-    v1Score.events.map(normalizeEvent).sort(),
-    "мультимножество событий базы совпадает с v1"
+    v1Score.events.filter((e) => e.track !== "perc").map(normalizeEvent).sort(),
+    "мультимножество событий базы совпадает с v1 без perc"
   )
   // Никакого energy-gating: в партитуре есть клипы intro (мелодия/барабаны там не звучали бы в v1).
   const introTracks = new Set(studioScore.events.filter((e) => clipById(project, e.clipId).startBeat === 0 && clipById(project, e.clipId).character === "intro").map((e) => e.track))
-  assert.deepEqual([...introTracks].sort(), ["bass", "chords"])
-  assert.equal(new Set(studioScore.events.map((e) => e.clipId)).size, 24, "в партитуре участвуют все 24 клипа")
+  assert.deepEqual([...introTracks].sort(), ["bass", "chords", "fx"])
+  assert.equal(new Set(studioScore.events.map((e) => e.clipId)).size, 32, "в партитуре участвуют все 32 клипа")
   for (const event of studioScore.events) {
     assert.ok(TRACK_IDS.includes(event.track), "track")
     assert.equal(typeof event.clipId, "string")
@@ -422,8 +434,8 @@ test("buildBaseProject: новая основа, настройки стиля, 
   let edited = setMix(base, { trackId: "drums", volume: 0.31, muted: true, master: 0.42 })
   edited = toggleSolo(edited, "melody")
   edited = setTrackVolume(edited, "arp", 0.17)
-  edited = updateEvent(edited, "clip-7", 0, { vel: 0.5 })
-  edited = removeClip(edited, "clip-24")
+  edited = updateEvent(edited, "clip-9", 0, { vel: 0.5 })
+  edited = removeClip(edited, "clip-31")
   edited = addGeneratedClip(edited, { trackId: "melody", character: "chorus", bars: 2, seed: 5, startBeat: 20 })
   const snapshot = clone(edited)
 
@@ -438,9 +450,9 @@ test("buildBaseProject: новая основа, настройки стиля, 
   assert.deepEqual(rebuilt.mix.muted, ["drums"], "mute сохраняется")
   assert.deepEqual(rebuilt.mix.solo, ["melody"], "solo сохраняется")
   assert.equal(rebuilt.mix.volumes.bass, 0.78)
-  assert.equal(rebuilt.clips.length, 24)
-  assert.equal(rebuilt.nextClipId, 25)
-  assert.equal(rebuilt.clips[6].edited, false, "клипы свежие")
+  assert.equal(rebuilt.clips.length, 32)
+  assert.equal(rebuilt.nextClipId, 33)
+  assert.equal(rebuilt.clips[8].edited, false, "клипы свежие")
   assert.deepEqual(rebuilt.clips, fresh.clips)
 
   // Явные seed/style/form: настройки — из выбранного стиля, форма — переданная.
@@ -590,13 +602,13 @@ test("resetStudioProject: сохраняет выбранный тембр и в
     assert.deepEqual(r.mix.muted, ["drums"])
     assertStudioProject(r, `reset ${style}`)
   }
-  // night/по умолчанию — ровно как createStudioProject(): 20 тактов, 24 клипа, nextClipId 25.
+  // night/по умолчанию — ровно как createStudioProject(): 20 тактов, 32 клипа, nextClipId 25.
   const nightReset = resetStudioProject(createStudioProject({ seed: 9, style: "night", form: "contrast" }))
   const freshNight = createStudioProject()
   assert.deepEqual({ ...nightReset, mix: freshNight.mix }, freshNight, "night → как createStudioProject()")
   assert.equal(nightReset.bars, 20)
-  assert.equal(nightReset.clips.length, 24)
-  assert.equal(nightReset.nextClipId, 25)
+  assert.equal(nightReset.clips.length, 32)
+  assert.equal(nightReset.nextClipId, 33)
 
   // Неизвестный/отсутствующий/нестроковый style → night.
   for (const badStyle of ["nope", undefined, null, 42, {}, []]) {
@@ -698,7 +710,10 @@ test("generateClipPreview: 1 такт — первые 4 доли паттерн
       const twoBars = generateClipPreview(project, { trackId, character, bars: 2, seed: 31, density: 0.7, variation: 0.5 })
       // Событие на 3.75 в 2-тактовом паттерне может иметь dur > 0.25 — в 1-тактовом он подрезан; сравниваем без dur для note/fx.
       const strip = (e) => JSON.stringify({ kind: e.kind, beat: e.beat, midi: e.midi, drum: e.drum, fx: e.fx, vel: e.vel })
-      assert.deepEqual(preview.events.map(strip), twoBars.events.filter((e) => e.beat < 4).map(strip), `${trackId}/${character}: 1 такт = префикс 2-тактового`)
+      // v2.9: fx для 1 такта считается нативно (переход у границы), это не префикс 2-тактового.
+      if (trackId !== "fx") {
+        assert.deepEqual(preview.events.map(strip), twoBars.events.filter((e) => e.beat < 4).map(strip), `${trackId}/${character}: 1 такт = префикс 2-тактового`)
+      }
     }
   }
   for (const bars of [2, 4, 8]) {
@@ -755,7 +770,7 @@ test("generateClipPreview без сида: детерминированный п
 
   const added = addGeneratedClip(project, options)
   const clip = added.clips[added.clips.length - 1]
-  assert.equal(clip.id, "clip-25")
+  assert.equal(clip.id, "clip-33")
   assert.deepEqual(clip.events, first.events, "add без сида даёт тот же паттерн, что preview")
   assert.ok(Number.isInteger(clip.seed) && clip.seed >= 1 && clip.seed <= 999999)
   assert.equal(clip.character, "build")
@@ -784,10 +799,10 @@ test("addGeneratedClip: новый клип, id, startBeat, авто-продл�
   const added = addGeneratedClip(project, { trackId: "melody", character: "chorus", bars: 2, seed: 111, density: 0.5, variation: 0.7, startBeat: 20 })
   assert.deepEqual(project, snapshot, "addGeneratedClip не мутирует вход")
   assertStudioProject(added, "after add")
-  assert.equal(added.clips.length, 25)
-  assert.equal(added.nextClipId, 26)
-  const clip = added.clips[24]
-  assert.equal(clip.id, "clip-25")
+  assert.equal(added.clips.length, 33)
+  assert.equal(added.nextClipId, 34)
+  const clip = added.clips[32]
+  assert.equal(clip.id, "clip-33")
   assert.equal(clip.trackId, "melody")
   assert.equal(clip.character, "chorus")
   assert.equal(clip.startBeat, 20)
@@ -802,38 +817,38 @@ test("addGeneratedClip: новый клип, id, startBeat, авто-продл�
   assert.ok(clip.events.length > 0)
   assert.deepEqual(clip.events, generateClipPreview(project, { trackId: "melody", character: "chorus", bars: 2, seed: 111, density: 0.5, variation: 0.7 }).events)
   // Остальные клипы, микс, настройки и границы таймлайна сохранены.
-  assert.deepEqual(added.clips.slice(0, 24), beforeClips)
+  assert.deepEqual(added.clips.slice(0, 32), beforeClips)
   assert.deepEqual(added.mix, project.mix)
   assert.equal(added.style, project.style)
   assert.equal(added.bars, 20, "клип [20,28) помещается в 20 тактов? нет: 28 долей = 7 тактов, таймлайн 20 тактов = 80 долей — помещается")
   // Партитура: прежние события + новые на абсолютных долях.
   const score = compileStudioScore(added)
   assert.equal(score.events.length, beforeScore.events.length + clip.events.length)
-  const newEvents = score.events.filter((e) => e.clipId === "clip-25")
+  const newEvents = score.events.filter((e) => e.clipId === "clip-33")
   assert.equal(newEvents.length, clip.events.length)
   assert.deepEqual(newEvents.map((e) => e.beat), clip.events.map((e) => r3(20 + e.beat)))
   for (const event of newEvents) {
     assert.equal(event.track, "melody")
-    assert.equal(event.clipId, "clip-25")
+    assert.equal(event.clipId, "clip-33")
   }
 
   // Авто-продление: startBeat 80 (такт 21), bars 4 → конец 96 → bars 24.
   const extended = addGeneratedClip(project, { trackId: "drums", character: "chorus", bars: 4, seed: 8, startBeat: 80 })
-  assert.equal(extended.clips[24].startBeat, 80)
+  assert.equal(extended.clips[32].startBeat, 80)
   assert.equal(extended.bars, 24)
   assertStudioProject(extended, "extended")
   assert.equal(compileStudioScore(extended).totalBeats, 96)
   // startBeat снэпится к 0.5 и клампится; дробный/отрицательный/огромный.
-  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: 7.26 }).clips[24].startBeat, 7.5)
-  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: 7.24 }).clips[24].startBeat, 7)
-  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: -9 }).clips[24].startBeat, 0)
+  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: 7.26 }).clips[32].startBeat, 7.5)
+  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: 7.24 }).clips[32].startBeat, 7)
+  assert.equal(addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: -9 }).clips[32].startBeat, 0)
   const clampedStart = addGeneratedClip(project, { trackId: "arp", character: "verse", bars: 2, seed: 1, startBeat: 9999 })
-  assert.equal(clampedStart.clips[24].startBeat, (64 - 2) * 4, "startBeat клампится к (64 - bars)*4")
+  assert.equal(clampedStart.clips[32].startBeat, (64 - 2) * 4, "startBeat клампится к (64 - bars)*4")
   assert.equal(clampedStart.bars, 64)
 
   // Дефолты: character=verse, bars=2, startBeat=0; сид/плотность/вариация — производные/дефолтные.
   const defaults = addGeneratedClip(project, { trackId: "bass" })
-  const defClip = defaults.clips[24]
+  const defClip = defaults.clips[32]
   assert.equal(defClip.character, "verse")
   assert.equal(defClip.bars, 2)
   assert.equal(defClip.startBeat, 0)
@@ -842,18 +857,18 @@ test("addGeneratedClip: новый клип, id, startBeat, авто-продл�
   assert.ok(Number.isInteger(defClip.seed) && defClip.seed >= 1 && defClip.seed <= 999999)
   // Клэмпы переданных density/variation и seed.
   const clamped = addGeneratedClip(project, { trackId: "chords", character: "intro", bars: 1, seed: -5, density: 5, variation: -2 })
-  assert.equal(clamped.clips[24].seed, 0)
-  assert.equal(clamped.clips[24].density, 1)
-  assert.equal(clamped.clips[24].variation, 0)
-  assertEventsArray("chords", clamped.clips[24].events, 4, "1-bar chords add")
-  assert.equal(addGeneratedClip(project, { trackId: "chords", character: "intro", bars: 1, seed: 1e9 }).clips[24].seed, 999999)
-  assert.equal(addGeneratedClip(project, { trackId: "chords", character: "intro", bars: 1, seed: 12.9 }).clips[24].seed, 12)
+  assert.equal(clamped.clips[32].seed, 0)
+  assert.equal(clamped.clips[32].density, 1)
+  assert.equal(clamped.clips[32].variation, 0)
+  assertEventsArray("chords", clamped.clips[32].events, 4, "1-bar chords add")
+  assert.equal(addGeneratedClip(project, { trackId: "chords", character: "intro", bars: 1, seed: 1e9 }).clips[32].seed, 999999)
+  assert.equal(addGeneratedClip(project, { trackId: "chords", character: "intro", bars: 1, seed: 12.9 }).clips[32].seed, 12)
 
   // Наложение разрешено: два клипа на одной дорожке в одном месте.
   const dup = addGeneratedClip(added, { trackId: "melody", character: "chorus", bars: 2, seed: 111, density: 0.5, variation: 0.7, startBeat: 20 })
   const overlapping = dup.clips.filter((c) => c.trackId === "melody" && c.startBeat === 20)
   assert.equal(overlapping.length, 2)
-  assert.equal(compileStudioScore(dup).events.filter((e) => e.clipId === "clip-25" || e.clipId === "clip-26").length, overlapping[0].events.length + overlapping[1].events.length, "события наложенных клипов суммируются")
+  assert.equal(compileStudioScore(dup).events.filter((e) => e.clipId === "clip-33" || e.clipId === "clip-34").length, overlapping[0].events.length + overlapping[1].events.length, "события наложенных клипов суммируются")
   assertStudioProject(dup, "overlap")
   // Неизвестные/невалидные данные → проект без изменений.
   assert.deepEqual(addGeneratedClip(project, { trackId: "nope", character: "verse", bars: 2 }), project)
@@ -872,16 +887,16 @@ test("addGeneratedClip: новый клип, id, startBeat, авто-продл�
 test("duplicateClip: копия с новым id; startBeat по умолчанию — сразу после исходного; авто-продление", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "bass", volume: 0.4, muted: true, master: 0.6 })
-  const src = clipById(project, "clip-8") // bass, chorus, start 24, bars 4, len 16
+  const src = clipById(project, "clip-10") // bass, chorus, start 24, bars 4, len 16
   const snapshot = clone(project)
 
-  const copy = duplicateClip(project, "clip-8")
+  const copy = duplicateClip(project, "clip-10")
   assert.deepEqual(project, snapshot, "duplicateClip не мутирует вход")
   assertStudioProject(copy, "duplicate")
-  assert.equal(copy.clips.length, 25)
-  assert.equal(copy.nextClipId, 26)
-  const dup = copy.clips[24]
-  assert.equal(dup.id, "clip-25")
+  assert.equal(copy.clips.length, 33)
+  assert.equal(copy.nextClipId, 34)
+  const dup = copy.clips[32]
+  assert.equal(dup.id, "clip-33")
   assert.equal(dup.trackId, src.trackId)
   assert.equal(dup.bars, src.bars)
   assert.equal(dup.character, src.character)
@@ -895,18 +910,18 @@ test("duplicateClip: копия с новым id; startBeat по умолчан�
   assert.deepEqual(dup.generatedEvents, src.generatedEvents)
   assert.notEqual(dup.generatedEvents, src.generatedEvents)
   assert.equal(dup.generatedEvents === dup.events, false)
-  assert.deepEqual(copy.clips.slice(0, 24), project.clips)
+  assert.deepEqual(copy.clips.slice(0, 32), project.clips)
   assert.deepEqual(copy.mix, project.mix)
   assert.equal(copy.bars, 20, "копия [40,56) помещается в 20 тактов")
   // Партитура: события копии на абсолютных долях.
   const score = compileStudioScore(copy)
-  const dupEvents = score.events.filter((e) => e.clipId === "clip-25")
+  const dupEvents = score.events.filter((e) => e.clipId === "clip-33")
   assert.equal(dupEvents.length, dup.events.length)
   assert.deepEqual(dupEvents.map((e) => e.beat), dup.events.map((e) => r3(dup.startBeat + e.beat)))
   assert.equal(score.events.length, compileStudioScore(project).events.length + dup.events.length)
 
   // Копия последнего клипа выходит за 20 тактов → авто-продление.
-  const last = project.clips[project.clips.length - 1] // clip-24: chords outro @72+2 → конец 80
+  const last = project.clips[project.clips.length - 1] // clip-31: chords outro @72+2 → конец 80
   const extended = duplicateClip(project, last.id)
   const extDup = extended.clips[extended.clips.length - 1]
   assert.equal(extDup.startBeat, 80)
@@ -915,20 +930,20 @@ test("duplicateClip: копия с новым id; startBeat по умолчан�
   assertStudioProject(extended, "duplicate extended")
 
   // Явный startBeat: снэп 0.5, clamp, авто-продление.
-  const placed = duplicateClip(project, "clip-8", { startBeat: 3.26 })
-  assert.equal(placed.clips[24].startBeat, 3.5)
-  const late = duplicateClip(project, "clip-8", { startBeat: 90 })
-  assert.equal(late.clips[24].startBeat, 90)
+  const placed = duplicateClip(project, "clip-10", { startBeat: 3.26 })
+  assert.equal(placed.clips[32].startBeat, 3.5)
+  const late = duplicateClip(project, "clip-10", { startBeat: 90 })
+  assert.equal(late.clips[32].startBeat, 90)
   assert.equal(late.bars, Math.ceil((90 + 16) / 4), "конец 106 → 27 тактов")
-  const tooLate = duplicateClip(project, "clip-8", { startBeat: 9999 })
-  assert.equal(tooLate.clips[24].startBeat, (64 - 4) * 4)
+  const tooLate = duplicateClip(project, "clip-10", { startBeat: 9999 })
+  assert.equal(tooLate.clips[32].startBeat, (64 - 4) * 4)
   assert.equal(tooLate.bars, 64)
   // edited копируется.
-  const editedProject = updateEvent(project, "clip-8", 0, { vel: 0.5 })
-  const editedCopy = duplicateClip(editedProject, "clip-8", { startBeat: 0 })
-  assert.equal(editedCopy.clips[24].edited, true)
-  assert.deepEqual(editedCopy.clips[24].events, clipById(editedProject, "clip-8").events)
-  assert.deepEqual(editedCopy.clips[24].generatedEvents, clipById(editedProject, "clip-8").generatedEvents)
+  const editedProject = updateEvent(project, "clip-10", 0, { vel: 0.5 })
+  const editedCopy = duplicateClip(editedProject, "clip-10", { startBeat: 0 })
+  assert.equal(editedCopy.clips[32].edited, true)
+  assert.deepEqual(editedCopy.clips[32].events, clipById(editedProject, "clip-10").events)
+  assert.deepEqual(editedCopy.clips[32].generatedEvents, clipById(editedProject, "clip-10").generatedEvents)
   // Неизвестный id → без изменений.
   assert.deepEqual(duplicateClip(project, "nope"), project)
   assert.deepEqual(duplicateClip(project, "nope", { startBeat: 5 }), project)
@@ -938,17 +953,17 @@ test("duplicateClip: копия с новым id; startBeat по умолчан�
 test("regenerateClip: новый сид/события, edited=false; позиция/дорожка/параметры сохраняются", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "drums", volume: 0.3, muted: true, master: 0.45 })
-  project = updateEvent(project, "clip-7", 0, { vel: 0.5 })
-  project = updateEvent(project, "clip-7", 1, { drum: "snare", vel: 0.4 })
-  const src = clipById(project, "clip-7")
+  project = updateEvent(project, "clip-9", 0, { vel: 0.5 })
+  project = updateEvent(project, "clip-9", 1, { drum: "snare", vel: 0.4 })
+  const src = clipById(project, "clip-9")
   assert.equal(src.edited, true)
   const snapshot = clone(project)
-  const otherClips = clone(project.clips.filter((c) => c.id !== "clip-7"))
+  const otherClips = clone(project.clips.filter((c) => c.id !== "clip-9"))
 
-  const regen = regenerateClip(project, "clip-7", { seed: 777 })
+  const regen = regenerateClip(project, "clip-9", { seed: 777 })
   assert.deepEqual(project, snapshot, "regenerateClip не мутирует вход")
   assertStudioProject(regen, "regen")
-  const clip = clipById(regen, "clip-7")
+  const clip = clipById(regen, "clip-9")
   assert.equal(clip.seed, 777)
   assert.equal(clip.trackId, src.trackId)
   assert.equal(clip.startBeat, src.startBeat)
@@ -956,67 +971,67 @@ test("regenerateClip: новый сид/события, edited=false; позиц
   assert.equal(clip.character, src.character)
   assert.equal(clip.density, src.density)
   assert.equal(clip.variation, src.variation)
-  assert.equal(clip.id, "clip-7")
+  assert.equal(clip.id, "clip-9")
   assert.equal(clip.edited, false)
   assert.deepEqual(clip.generatedEvents, clip.events)
   assert.notEqual(clip.generatedEvents, clip.events)
   assert.notDeepEqual(clip.events, src.events)
   const expected = generateClipPreview(project, { trackId: "drums", character: "chorus", bars: 4, seed: 777, density: src.density, variation: src.variation })
   assert.deepEqual(clip.events, expected.events, "регенерация = превью с теми же параметрами и новым сидом")
-  assert.deepEqual(regen.clips.filter((c) => c.id !== "clip-7"), otherClips, "другие клипы не тронуты")
+  assert.deepEqual(regen.clips.filter((c) => c.id !== "clip-9"), otherClips, "другие клипы не тронуты")
   assert.deepEqual(regen.mix, project.mix)
   assert.equal(regen.nextClipId, project.nextClipId)
   // Тот же сид → тот же результат (детерминизм); сид 0 валиден.
-  assert.deepEqual(regenerateClip(project, "clip-7", { seed: 777 }), regen)
-  assert.equal(regenerateClip(project, "clip-7", { seed: 0 }).clips.find((c) => c.id === "clip-7").seed, 0)
-  assert.equal(regenerateClip(project, "clip-7", { seed: 12.9 }).clips.find((c) => c.id === "clip-7").seed, 12)
-  assert.equal(regenerateClip(project, "clip-7", { seed: 1e9 }).clips.find((c) => c.id === "clip-7").seed, 999999)
+  assert.deepEqual(regenerateClip(project, "clip-9", { seed: 777 }), regen)
+  assert.equal(regenerateClip(project, "clip-9", { seed: 0 }).clips.find((c) => c.id === "clip-9").seed, 0)
+  assert.equal(regenerateClip(project, "clip-9", { seed: 12.9 }).clips.find((c) => c.id === "clip-9").seed, 12)
+  assert.equal(regenerateClip(project, "clip-9", { seed: 1e9 }).clips.find((c) => c.id === "clip-9").seed, 999999)
   // Kонтекст/style проекта учитывается (после setStyle паттерн меняется при том же сиде).
   const styled = setStyle(project, "battle")
-  const regenStyled = regenerateClip(styled, "clip-7", { seed: 777 })
-  assert.notDeepEqual(clipById(regenStyled, "clip-7").events, clipById(regen, "clip-7").events)
+  const regenStyled = regenerateClip(styled, "clip-9", { seed: 777 })
+  assert.notDeepEqual(clipById(regenStyled, "clip-9").events, clipById(regen, "clip-9").events)
 
   // Без seed — случайный сид, отличный от текущего; rng для тестов даёт детерминизм.
   const fresh = createStudioProject()
-  const oldSeed = clipById(fresh, "clip-7").seed
-  const r1 = regenerateClip(fresh, "clip-7", { rng: makeRng(5) })
-  const s1 = clipById(r1, "clip-7").seed
+  const oldSeed = clipById(fresh, "clip-9").seed
+  const r1 = regenerateClip(fresh, "clip-9", { rng: makeRng(5) })
+  const s1 = clipById(r1, "clip-9").seed
   assert.ok(Number.isInteger(s1) && s1 >= 1 && s1 <= 999999)
   assert.notEqual(s1, oldSeed, "новый сид не равен старому")
-  assert.deepEqual(regenerateClip(fresh, "clip-7", { rng: makeRng(5) }), r1, "rng детерминирует регенерацию")
-  assert.notEqual(clipById(regenerateClip(fresh, "clip-7", { rng: makeRng(6) }), "clip-7").seed, s1)
-  const again = regenerateClip(r1, "clip-7", { rng: makeRng(5) })
-  assert.notEqual(clipById(again, "clip-7").seed, s1, "повторная регенерация снова меняет сид")
+  assert.deepEqual(regenerateClip(fresh, "clip-9", { rng: makeRng(5) }), r1, "rng детерминирует регенерацию")
+  assert.notEqual(clipById(regenerateClip(fresh, "clip-9", { rng: makeRng(6) }), "clip-9").seed, s1)
+  const again = regenerateClip(r1, "clip-9", { rng: makeRng(5) })
+  assert.notEqual(clipById(again, "clip-9").seed, s1, "повторная регенерация снова меняет сид")
   // Некорректный seed → случайный новый.
-  const badSeed = regenerateClip(fresh, "clip-7", { seed: "abc", rng: makeRng(9) })
-  assert.ok(Number.isInteger(clipById(badSeed, "clip-7").seed))
+  const badSeed = regenerateClip(fresh, "clip-9", { seed: "abc", rng: makeRng(9) })
+  assert.ok(Number.isInteger(clipById(badSeed, "clip-9").seed))
   // Неизвестный id → без изменений.
   assert.deepEqual(regenerateClip(project, "nope", { seed: 1 }), project)
-  assert.throws(() => regenerateClip(null, "clip-7"), TypeError)
+  assert.throws(() => regenerateClip(null, "clip-9"), TypeError)
 })
 
 test("removeClip: удаляет только выбранный; nextClipId/bars/mix сохраняются", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "drums", volume: 0.3, master: 0.4 })
   const snapshot = clone(project)
-  const removed = removeClip(project, "clip-10")
+  const removed = removeClip(project, "clip-13")
   assert.deepEqual(project, snapshot, "removeClip не мутирует вход")
   assertStudioProject(removed, "removed")
-  assert.equal(removed.clips.length, 23)
-  assert.equal(clipById(removed, "clip-10"), undefined)
-  assert.deepEqual(removed.clips, project.clips.filter((c) => c.id !== "clip-10"))
-  assert.equal(removed.nextClipId, 25, "nextClipId не уменьшается")
+  assert.equal(removed.clips.length, 31)
+  assert.equal(clipById(removed, "clip-13"), undefined)
+  assert.deepEqual(removed.clips, project.clips.filter((c) => c.id !== "clip-13"))
+  assert.equal(removed.nextClipId, 33, "nextClipId не уменьшается")
   assert.equal(removed.bars, 20, "bars не пересчитывается")
   assert.deepEqual(removed.mix, project.mix)
   const score = compileStudioScore(removed)
-  assert.equal(score.events.filter((e) => e.clipId === "clip-10").length, 0)
-  assert.equal(score.events.length, compileStudioScore(project).events.length - clipById(project, "clip-10").events.length)
+  assert.equal(score.events.filter((e) => e.clipId === "clip-13").length, 0)
+  assert.equal(score.events.length, compileStudioScore(project).events.length - clipById(project, "clip-13").events.length)
   // Удалить все клипы по одному — валидный пустой проект.
   let empty = project
   for (const clip of project.clips) empty = removeClip(empty, clip.id)
   assert.deepEqual(empty.clips, [])
   assert.equal(empty.bars, 20)
-  assert.equal(empty.nextClipId, 25)
+  assert.equal(empty.nextClipId, 33)
   assertStudioProject(empty, "removed all")
   // Неизвестный id → без изменений.
   assert.deepEqual(removeClip(project, "nope"), project)
@@ -1030,15 +1045,15 @@ test("removeClip: удаляет только выбранный; nextClipId/bar
 test("moveClip по времени: снэп 0.5, clamp, авто-продление; события/edited не трогаются на той же дорожке", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "bass", volume: 0.35, muted: true, master: 0.5 })
-  project = updateEvent(project, "clip-3", 0, { vel: 0.5 }) // drums verse @8
+  project = updateEvent(project, "clip-4", 0, { vel: 0.5 }) // drums verse @8
   const snapshot = clone(project)
-  const src = clipById(project, "clip-3")
+  const src = clipById(project, "clip-4")
   assert.equal(src.edited, true)
 
-  const moved = moveClip(project, "clip-3", { startBeat: 12.26 })
+  const moved = moveClip(project, "clip-4", { startBeat: 12.26 })
   assert.deepEqual(project, snapshot, "moveClip не мутирует вход")
   assertStudioProject(moved, "move by time")
-  const clip = clipById(moved, "clip-3")
+  const clip = clipById(moved, "clip-4")
   assert.equal(clip.startBeat, 12.5, "снэп к 0.5")
   assert.equal(clip.trackId, "drums")
   assert.equal(clip.bars, src.bars)
@@ -1047,46 +1062,46 @@ test("moveClip по времени: снэп 0.5, clamp, авто-продлен
   assert.equal(clip.edited, true, "edited сохраняется при перемещении по времени")
   assert.deepEqual(moved.mix, project.mix)
   assert.equal(moved.nextClipId, project.nextClipId)
-  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-3"), project.clips.filter((c) => c.id !== "clip-3"))
+  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-4"), project.clips.filter((c) => c.id !== "clip-4"))
   const score = compileStudioScore(moved)
-  assert.deepEqual(score.events.filter((e) => e.clipId === "clip-3").map((e) => e.beat), src.events.map((e) => r3(12.5 + e.beat)))
+  assert.deepEqual(score.events.filter((e) => e.clipId === "clip-4").map((e) => e.beat), src.events.map((e) => r3(12.5 + e.beat)))
 
   // Снэп: 7.24 → 7.0; 7.26 → 7.5; отрицательный → 0; нечисловой — игнор (остаётся прежний).
-  assert.equal(clipById(moveClip(project, "clip-3", { startBeat: 7.24 }), "clip-3").startBeat, 7)
-  assert.equal(clipById(moveClip(project, "clip-3", { startBeat: 7.26 }), "clip-3").startBeat, 7.5)
-  assert.equal(clipById(moveClip(project, "clip-3", { startBeat: -50 }), "clip-3").startBeat, 0)
-  assert.equal(clipById(moveClip(project, "clip-3", { startBeat: "abc" }), "clip-3").startBeat, 8, "нечисловой startBeat игнорируется")
-  assert.equal(clipById(moveClip(project, "clip-3", {}), "clip-3").startBeat, 8)
+  assert.equal(clipById(moveClip(project, "clip-4", { startBeat: 7.24 }), "clip-4").startBeat, 7)
+  assert.equal(clipById(moveClip(project, "clip-4", { startBeat: 7.26 }), "clip-4").startBeat, 7.5)
+  assert.equal(clipById(moveClip(project, "clip-4", { startBeat: -50 }), "clip-4").startBeat, 0)
+  assert.equal(clipById(moveClip(project, "clip-4", { startBeat: "abc" }), "clip-4").startBeat, 8, "нечисловой startBeat игнорируется")
+  assert.equal(clipById(moveClip(project, "clip-4", {}), "clip-4").startBeat, 8)
 
   // Кламп к (64 - bars)*4; авто-продление bars до покрытия.
-  const late = moveClip(project, "clip-3", { startBeat: 100 })
-  assert.equal(clipById(late, "clip-3").startBeat, 100)
+  const late = moveClip(project, "clip-4", { startBeat: 100 })
+  assert.equal(clipById(late, "clip-4").startBeat, 100)
   assert.equal(late.bars, Math.ceil((100 + 16) / 4), "конец 116 → 29 тактов")
   assertStudioProject(late, "move late")
-  const tooLate = moveClip(project, "clip-3", { startBeat: 9999 })
-  assert.equal(clipById(tooLate, "clip-3").startBeat, (64 - 4) * 4)
+  const tooLate = moveClip(project, "clip-4", { startBeat: 9999 })
+  assert.equal(clipById(tooLate, "clip-4").startBeat, (64 - 4) * 4)
   assert.equal(tooLate.bars, 64)
   // Неизвестный id / недопустимый trackId → без изменений.
   assert.deepEqual(moveClip(project, "nope", { startBeat: 5 }), project)
-  assert.deepEqual(moveClip(project, "clip-3", { trackId: "nope" }), project)
-  assert.deepEqual(moveClip(project, "clip-3", { trackId: "nope", startBeat: 20 }), project, "недопустимый trackId → проект без изменений")
+  assert.deepEqual(moveClip(project, "clip-4", { trackId: "nope" }), project)
+  assert.deepEqual(moveClip(project, "clip-4", { trackId: "nope", startBeat: 20 }), project, "недопустимый trackId → проект без изменений")
   assert.throws(() => moveClip(null, "clip-1", {}), TypeError)
 })
 
 test("moveClip: drums→melody — конвертация по §3.5 (все события note, биты/vel сохранены)", () => {
   const project = createStudioProject()
   const tonic = tonicOf(project)
-  const src = clipById(project, "clip-7") // drums, chorus, bars 4, len 16
+  const src = clipById(project, "clip-9") // drums, chorus, bars 4, len 16
   const len = src.bars * 4
-  const editedProject = updateEvent(project, "clip-7", 0, { vel: 0.5 })
-  const srcEdited = clipById(editedProject, "clip-7")
+  const editedProject = updateEvent(project, "clip-9", 0, { vel: 0.5 })
+  const srcEdited = clipById(editedProject, "clip-9")
   assert.equal(srcEdited.edited, true)
   const snapshot = clone(editedProject)
 
-  const moved = moveClip(editedProject, "clip-7", { trackId: "melody" })
+  const moved = moveClip(editedProject, "clip-9", { trackId: "melody" })
   assert.deepEqual(editedProject, snapshot, "исходный проект не мутирован")
   assertStudioProject(moved, "drums->melody")
-  const clip = clipById(moved, "clip-7")
+  const clip = clipById(moved, "clip-9")
   assert.equal(clip.trackId, "melody")
   assert.equal(clip.startBeat, src.startBeat)
   assert.equal(clip.bars, src.bars)
@@ -1105,7 +1120,7 @@ test("moveClip: drums→melody — конвертация по §3.5 (все с�
   assert.ok(clip.events.some((e) => e.midi === tonic + 24), "hat → tonic+24")
   assert.ok(clip.events.some((e) => e.dur === 0.5))
   // Остальные клипы и mix не тронуты.
-  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-7"), editedProject.clips.filter((c) => c.id !== "clip-7"))
+  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-9"), editedProject.clips.filter((c) => c.id !== "clip-9"))
   assert.deepEqual(moved.mix, editedProject.mix)
   // Биты/vel/порядок сохранены один-в-один.
   assert.deepEqual(clip.events.map((e) => [e.beat, e.vel]), srcEdited.events.map((e) => [r3(e.beat), r3(e.vel)]))
@@ -1114,11 +1129,11 @@ test("moveClip: drums→melody — конвертация по §3.5 (все с�
 test("moveClip: melody→drums — маппинг высот в барабаны (kick/snare/hat/openhat)", () => {
   const project = createStudioProject()
   const tonic = tonicOf(project)
-  const src = clipById(project, "clip-11") // melody, chorus, bars 4
+  const src = clipById(project, "clip-14") // melody, chorus, bars 4
   const len = src.bars * 4
-  const moved = moveClip(project, "clip-11", { trackId: "drums" })
+  const moved = moveClip(project, "clip-14", { trackId: "drums" })
   assertStudioProject(moved, "melody->drums")
-  const clip = clipById(moved, "clip-11")
+  const clip = clipById(moved, "clip-14")
   assert.equal(clip.trackId, "drums")
   assert.equal(clip.startBeat, src.startBeat)
   assert.equal(clip.bars, src.bars)
@@ -1141,17 +1156,17 @@ test("moveClip: melody→drums — маппинг высот в барабаны
   assert.ok(clip.events.some((e) => e.drum === "snare" || e.drum === "hat"))
   assert.ok(clip.events.some((e) => e.drum === "hat" || e.drum === "openhat"))
   // Остальные клипы не тронуты.
-  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-11"), project.clips.filter((c) => c.id !== "clip-11"))
+  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-14"), project.clips.filter((c) => c.id !== "clip-14"))
 })
 
 test("moveClip: chords→texture — note→fx (impact ниже тоники, chime с тем же midi), dur clamp 0.25..4", () => {
   const project = createStudioProject()
   const tonic = tonicOf(project)
-  const src = clipById(project, "clip-9") // chords, chorus, bars 4, len 16
+  const src = clipById(project, "clip-11") // chords, chorus, bars 4, len 16
   const len = src.bars * 4
-  const moved = moveClip(project, "clip-9", { trackId: "texture" })
+  const moved = moveClip(project, "clip-11", { trackId: "texture" })
   assertStudioProject(moved, "chords->texture")
-  const clip = clipById(moved, "clip-9")
+  const clip = clipById(moved, "clip-11")
   assert.equal(clip.trackId, "texture")
   assert.equal(clip.startBeat, src.startBeat)
   assert.equal(clip.bars, src.bars)
@@ -1174,17 +1189,17 @@ test("moveClip: chords→texture — note→fx (impact ниже тоники, ch
     else assert.equal(event.midi, undefined, "у impact нет midi")
   }
   assert.deepEqual(clip.events.map((e) => [e.beat, e.vel]), src.events.map((e) => [r3(e.beat), r3(e.vel)]))
-  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-9"), project.clips.filter((c) => c.id !== "clip-9"))
+  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-11"), project.clips.filter((c) => c.id !== "clip-11"))
 })
 
 test("moveClip: texture→bass — fx→note (chime/riser/impact/air/drone), dur clamp 0.25..4", () => {
   const project = createStudioProject()
   const tonic = tonicOf(project)
-  const src = clipById(project, "clip-12") // texture, chorus, bars 4, len 16
+  const src = clipById(project, "clip-16") // texture, chorus, bars 4, len 16
   const len = src.bars * 4
-  const moved = moveClip(project, "clip-12", { trackId: "bass" })
+  const moved = moveClip(project, "clip-16", { trackId: "bass" })
   assertStudioProject(moved, "texture->bass")
-  const clip = clipById(moved, "clip-12")
+  const clip = clipById(moved, "clip-16")
   assert.equal(clip.trackId, "bass")
   assert.equal(clip.edited, false)
   assert.equal(clip.events.length, src.events.length)
@@ -1201,23 +1216,22 @@ test("moveClip: texture→bass — fx→note (chime/riser/impact/air/drone), dur
   })
   assert.deepEqual(clip.events, expected)
   for (const event of clip.events) assertValidEvent("bass", event, len, "texture->bass event")
-  // В текстурном припеве есть drone/air (→ тоника, dur=4), impact (→ tonic-12) и chime (→ свои midi).
+  // В текстурном припеве v2.9 есть drone/air (→ тоника, dur=4) и chime (→ свои midi); riser/impact ушли в fx.
   assert.ok(clip.events.some((e) => e.midi === tonic && e.dur === 4), "air/drone → тоника с длительностью 4")
-  assert.ok(clip.events.some((e) => e.midi === tonic - 12), "impact → tonic-12")
   assert.ok(clip.events.some((e) => e.midi >= tonic + 24), "chime → свой midi")
   assert.deepEqual(clip.events.map((e) => [e.beat, e.vel]), src.events.map((e) => [r3(e.beat), r3(e.vel)]))
-  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-12"), project.clips.filter((c) => c.id !== "clip-12"))
+  assert.deepEqual(moved.clips.filter((c) => c.id !== "clip-16"), project.clips.filter((c) => c.id !== "clip-16"))
 })
 
 test("moveClip: drums→texture (маппинг fx/dur) и texture→drums (fx→drum)", () => {
   const project = createStudioProject()
   const tonic = tonicOf(project)
   // drums → texture
-  const drums = clipById(project, "clip-7")
+  const drums = clipById(project, "clip-9")
   const lenD = drums.bars * 4
-  const toTexture = moveClip(project, "clip-7", { trackId: "texture" })
+  const toTexture = moveClip(project, "clip-9", { trackId: "texture" })
   assertStudioProject(toTexture, "drums->texture")
-  const tex = clipById(toTexture, "clip-7")
+  const tex = clipById(toTexture, "clip-9")
   assert.equal(tex.trackId, "texture")
   assert.equal(tex.events.length, drums.events.length)
   const expectedTex = drums.events.map((e) => {
@@ -1241,25 +1255,26 @@ test("moveClip: drums→texture (маппинг fx/dur) и texture→drums (fx�
   assert.ok(tex.events.some((e) => e.fx === "riser" || e.fx === "impact"))
   assert.ok(tex.events.every((e) => e.fx === "chime" ? Number.isInteger(e.midi) : e.midi === undefined))
 
-  // texture → drums: chime→hat, riser→crash, impact→kick, air→shaker, drone→tom.
-  const texture = clipById(project, "clip-12")
-  const toDrums = moveClip(project, "clip-12", { trackId: "drums" })
+  // texture → drums (v2.9): chime→hat, air→shaker, drone→tom (riser/impact в texture больше не генерируются).
+  const texture = clipById(project, "clip-16")
+  const toDrums = moveClip(project, "clip-16", { trackId: "drums" })
   assertStudioProject(toDrums, "texture->drums")
-  const dr = clipById(toDrums, "clip-12")
+  const dr = clipById(toDrums, "clip-16")
   assert.equal(dr.trackId, "drums")
   assert.equal(dr.events.length, texture.events.length)
-  const map = { chime: "hat", riser: "crash", impact: "kick", air: "shaker", drone: "tom" }
+  const map = { chime: "hat", air: "shaker", drone: "tom", riser: "crash", impact: "kick", reverse: "crash", downlift: "tom" }
   const expectedDr = texture.events.map((e) => ({ kind: "drum", beat: r3(e.beat), drum: map[e.fx], vel: r3(e.vel) }))
   assert.deepEqual(dr.events, expectedDr)
   for (const event of dr.events) assertValidEvent("drums", event, texture.bars * 4, "texture->drums event")
-  assert.ok(dr.events.some((e) => e.drum === "kick"))
   assert.ok(dr.events.some((e) => e.drum === "hat"))
+  assert.ok(dr.events.some((e) => e.drum === "shaker"))
+  assert.ok(dr.events.some((e) => e.drum === "tom"))
 })
 
 test("moveClip: матрица конвертаций всех дорожек — события валидны, биты/vel/количество сохранены", () => {
   const project = createStudioProject()
   const snapshot = clone(project)
-  const sources = ["clip-7", "clip-8", "clip-9", "clip-10", "clip-11", "clip-12"] // chorus: drums,bass,chords,arp,melody,texture
+  const sources = ["clip-9", "clip-10", "clip-11", "clip-12", "clip-13", "clip-14", "clip-15", "clip-16"] // chorus: drums,bass,chords,keys,arp,melody,fx,texture
   for (const clipId of sources) {
     const src = clipById(project, clipId)
     const len = src.bars * 4
@@ -1293,13 +1308,13 @@ test("moveClip: матрица конвертаций всех дорожек �
 
 test("moveClip: одновременные startBeat + trackId, ручные правки и конвертация edited→false", () => {
   let project = createStudioProject()
-  project = updateEvent(project, "clip-8", 0, { vel: 0.5 })
-  project = addEvent(project, "clip-8", { beat: 2, dur: 0.5, midi: 60, vel: 0.8 })
-  assert.equal(clipById(project, "clip-8").edited, true)
-  const src = clipById(project, "clip-8")
-  const moved = moveClip(project, "clip-8", { startBeat: 30.26, trackId: "arp" })
+  project = updateEvent(project, "clip-10", 0, { vel: 0.5 })
+  project = addEvent(project, "clip-10", { beat: 2, dur: 0.5, midi: 60, vel: 0.8 })
+  assert.equal(clipById(project, "clip-10").edited, true)
+  const src = clipById(project, "clip-10")
+  const moved = moveClip(project, "clip-10", { startBeat: 30.26, trackId: "arp" })
   assertStudioProject(moved, "move both")
-  const clip = clipById(moved, "clip-8")
+  const clip = clipById(moved, "clip-10")
   assert.equal(clip.trackId, "arp")
   assert.equal(clip.startBeat, 30.5)
   assert.equal(clip.edited, false)
@@ -1310,8 +1325,8 @@ test("moveClip: одновременные startBeat + trackId, ручные п�
   assert.deepEqual(clip.events.map((e) => [e.beat, e.midi]), src.events.map((e) => [r3(e.beat), e.midi]))
   assert.equal(moved.bars, 20, "30.5 + 16 = 46.5 долей → 12 тактов, укладывается в 20")
   // Обратный перенос arp→texture: note→fx, а не исходные note.
-  const back = moveClip(moved, "clip-8", { trackId: "texture" })
-  assert.ok(clipById(back, "clip-8").events.every((e) => e.kind === "fx"))
+  const back = moveClip(moved, "clip-10", { trackId: "texture" })
+  assert.ok(clipById(back, "clip-10").events.every((e) => e.kind === "fx"))
   assertStudioProject(back, "turn back")
 })
 
@@ -1394,12 +1409,12 @@ test("addEvent: дефолты для каждой дорожки (drums/note/te
   const tonic = tonicOf(project)
   const snapshot = clone(project)
   const cases = [
-    ["clip-7", "drums", { kind: "drum", beat: 0, drum: "snare", vel: 0.7 }],
-    ["clip-8", "bass", { kind: "note", beat: 0, dur: 0.5, midi: tonic - 12, vel: 0.75 }],
-    ["clip-9", "chords", { kind: "note", beat: 0, dur: 2, midi: tonic, vel: 0.55 }],
-    ["clip-10", "arp", { kind: "note", beat: 0, dur: 0.25, midi: tonic + 12, vel: 0.6 }],
-    ["clip-11", "melody", { kind: "note", beat: 0, dur: 1, midi: tonic + 12, vel: 0.7 }],
-    ["clip-12", "texture", { kind: "fx", beat: 0, dur: 1, fx: "chime", midi: tonic + 24, vel: 0.4 }],
+    ["clip-9", "drums", { kind: "drum", beat: 0, drum: "snare", vel: 0.7 }],
+    ["clip-10", "bass", { kind: "note", beat: 0, dur: 0.5, midi: tonic - 12, vel: 0.75 }],
+    ["clip-11", "chords", { kind: "note", beat: 0, dur: 2, midi: tonic, vel: 0.55 }],
+    ["clip-13", "arp", { kind: "note", beat: 0, dur: 0.25, midi: tonic + 12, vel: 0.6 }],
+    ["clip-14", "melody", { kind: "note", beat: 0, dur: 1, midi: tonic + 12, vel: 0.7 }],
+    ["clip-16", "texture", { kind: "fx", beat: 0, dur: 1, fx: "chime", midi: tonic + 24, vel: 0.4 }],
   ]
   for (const [clipId, trackId, expected] of cases) {
     const before = clipById(project, clipId)
@@ -1420,8 +1435,8 @@ test("addEvent: дефолты для каждой дорожки (drums/note/te
   }
   // Пять добавлений подряд: сортировка по beat сохраняется.
   let many = project
-  for (const beat of [3.5, 0.25, 2, 1.75, 0]) many = addEvent(many, "clip-11", { beat, midi: 69 })
-  const evs = clipById(many, "clip-11").events
+  for (const beat of [3.5, 0.25, 2, 1.75, 0]) many = addEvent(many, "clip-14", { beat, midi: 69 })
+  const evs = clipById(many, "clip-14").events
   assertEventsArray("melody", evs, 16, "many additions")
   assert.deepEqual(evs.map((e) => e.beat), evs.map((e) => e.beat).slice().sort((a, b) => a - b))
   assert.deepEqual(project, snapshot, "addEvent не мутирует вход")
@@ -1432,10 +1447,10 @@ test("addEvent: дефолты для каждой дорожки (drums/note/te
 test("addEvent: частичные поля, снэп beat/dur к 0.25, клампы; drums/texture — особые правила", () => {
   const project = createStudioProject() // tonic 57
   const tonic = tonicOf(project)
-  const lenM = clipById(project, "clip-11").bars * 4 // melody chorus bars 4 → 16
+  const lenM = clipById(project, "clip-14").bars * 4 // melody chorus bars 4 → 16
   const addMel = (event) => {
-    const next = addEvent(project, "clip-11", event)
-    const clip = clipById(next, "clip-11")
+    const next = addEvent(project, "clip-14", event)
+    const clip = clipById(next, "clip-14")
     // Новое событие — последнее добавленное: ищем событие с ожидаемыми полями среди результата.
     return { next, clip }
   }
@@ -1458,50 +1473,51 @@ test("addEvent: частичные поля, снэп beat/dur к 0.25, клам
   const garbage = addMel({ beat: "abc", dur: "abc", midi: "abc", vel: "abc" })
   assert.ok(garbage.clip.events.some((e) => e.beat === 0 && e.dur === 1 && e.midi === tonic + 12 && e.vel === 0.7))
 
-  // texture: chime — midi обязателен/по умолчанию tonic+24; не-chime — без midi и dur по умолчанию 1.
-  const texClip = clipById(project, "clip-12")
+  // texture: только air/chime/drone; chime — midi обязателен/по умолчанию tonic+24; riser/impact в texture
+  // больше не добавляются (неизвестный fx → chime).
+  const texClip = clipById(project, "clip-16")
   const texLen = texClip.bars * 4
-  const t1 = addEvent(project, "clip-12", { fx: "riser", dur: 1.3, midi: 60, vel: 0.3 })
-  const riser = clipById(t1, "clip-12").events.filter((e) => e.fx === "riser").pop()
-  assert.deepEqual(riser, { kind: "fx", beat: 0, dur: 1.25, fx: "riser", vel: 0.3 }, "riser: без midi, dur снэпнут")
-  const t2 = addEvent(project, "clip-12", { fx: "chime", beat: 6, vel: 0.5 })
-  const chime = clipById(t2, "clip-12").events.find((e) => e.fx === "chime" && e.beat === 6 && e.vel === 0.5)
+  const t1 = addEvent(project, "clip-16", { fx: "riser", dur: 1.3, midi: 60, vel: 0.3 })
+  const riser = clipById(t1, "clip-16").events.filter((e) => e.fx === "chime" && e.beat === 0 && e.vel === 0.3).pop()
+  assert.deepEqual(riser, { kind: "fx", beat: 0, dur: 1.25, fx: "chime", midi: 60, vel: 0.3 }, "riser в texture → chime с переданным midi; dur снэпнут")
+  const t2 = addEvent(project, "clip-16", { fx: "chime", beat: 6, vel: 0.5 })
+  const chime = clipById(t2, "clip-16").events.find((e) => e.fx === "chime" && e.beat === 6 && e.vel === 0.5)
   assert.deepEqual(chime, { kind: "fx", beat: 6, dur: 1, fx: "chime", midi: tonic + 24, vel: 0.5 })
-  const t3 = addEvent(project, "clip-12", { fx: "chime", beat: 6, midi: 300, vel: 0.5 })
-  assert.equal(clipById(t3, "clip-12").events.find((e) => e.fx === "chime" && e.beat === 6 && e.midi === 127)?.midi, 127, "midi chime клампится")
-  const t4 = addEvent(project, "clip-12", { fx: "nope", midi: 99 })
-  const fxDefault = clipById(t4, "clip-12").events.find((e) => e.fx === "chime" && e.midi === 99)
+  const t3 = addEvent(project, "clip-16", { fx: "chime", beat: 6, midi: 300, vel: 0.5 })
+  assert.equal(clipById(t3, "clip-16").events.find((e) => e.fx === "chime" && e.beat === 6 && e.midi === 127)?.midi, 127, "midi chime клампится")
+  const t4 = addEvent(project, "clip-16", { fx: "nope", midi: 99 })
+  const fxDefault = clipById(t4, "clip-16").events.find((e) => e.fx === "chime" && e.midi === 99)
   assert.equal(fxDefault.fx, "chime", "неизвестный fx → chime")
   assert.equal(fxDefault.midi, 99, "переданный midi учитывается у chime")
-  assert.ok(clipById(t4, "clip-12").events.every((e) => e.vel >= 0.05 && e.vel <= 1))
-  for (const event of clipById(t4, "clip-12").events) assertValidEvent("texture", event, texLen, "texture add")
+  assert.ok(clipById(t4, "clip-16").events.every((e) => e.vel >= 0.05 && e.vel <= 1))
+  for (const event of clipById(t4, "clip-16").events) assertValidEvent("texture", event, texLen, "texture add")
 
   // drums: dur/midi игнорируются; неизвестный drum → snare; dur=0.25-снэп не применяется.
-  const d1 = addEvent(project, "clip-7", { drum: "kick", dur: 5, midi: 60, vel: 0.9, beat: 2.2 })
-  const kick = clipById(d1, "clip-7").events.filter((e) => e.drum === "kick" && e.beat === 2.25 && e.vel === 0.9).pop()
+  const d1 = addEvent(project, "clip-9", { drum: "kick", dur: 5, midi: 60, vel: 0.9, beat: 2.2 })
+  const kick = clipById(d1, "clip-9").events.filter((e) => e.drum === "kick" && e.beat === 2.25 && e.vel === 0.9).pop()
   assert.deepEqual(kick, { kind: "drum", beat: 2.25, drum: "kick", vel: 0.9 })
-  const d2 = addEvent(project, "clip-7", { drum: "cowbell" })
-  assert.deepEqual(clipById(d2, "clip-7").events.filter((e) => e.beat === 0 && e.drum === "snare").length >= 1, true)
-  for (const event of clipById(d2, "clip-7").events) assertValidEvent("drums", event, clipById(project, "clip-7").bars * 4, "drums add")
+  const d2 = addEvent(project, "clip-9", { drum: "cowbell" })
+  assert.deepEqual(clipById(d2, "clip-9").events.filter((e) => e.beat === 0 && e.drum === "snare").length >= 1, true)
+  for (const event of clipById(d2, "clip-9").events) assertValidEvent("drums", event, clipById(project, "clip-9").bars * 4, "drums add")
   // addEvent с не-объектом event → дефолтное событие (не падает).
-  const nonObj = addEvent(project, "clip-11", null)
-  assert.equal(clipById(nonObj, "clip-11").events.length, clipById(project, "clip-11").events.length + 1)
-  assert.ok(clipById(nonObj, "clip-11").events.some((e) => e.midi === tonic + 12 && e.dur === 1 && e.vel === 0.7))
+  const nonObj = addEvent(project, "clip-14", null)
+  assert.equal(clipById(nonObj, "clip-14").events.length, clipById(project, "clip-14").events.length + 1)
+  assert.ok(clipById(nonObj, "clip-14").events.some((e) => e.midi === tonic + 12 && e.dur === 1 && e.vel === 0.7))
 })
 
 test("updateEvent: нота — beat/dur/midi/vel, снэп, клампы, пересортировка, edited; kind/track не меняются", () => {
   const project = createStudioProject() // tonic 57
   const tonic = tonicOf(project)
-  const srcClip = clipById(project, "clip-11") // melody chorus, 4 bars, len 16
+  const srcClip = clipById(project, "clip-14") // melody chorus, 4 bars, len 16
   const len = srcClip.bars * 4
   const snapshot = clone(project)
   // Берём событие с индексом 1, чтобы увидеть пересортировку.
   const beforeEvents = srcClip.events.map((e) => clone(e))
   const target = beforeEvents[1]
-  let next = updateEvent(project, "clip-11", 1, { beat: 10.26, dur: 100, midi: 200.4, vel: 2 })
+  let next = updateEvent(project, "clip-14", 1, { beat: 10.26, dur: 100, midi: 200.4, vel: 2 })
   assert.deepEqual(project, snapshot, "updateEvent не мутирует вход")
   assertStudioProject(next, "update note")
-  const clip = clipById(next, "clip-11")
+  const clip = clipById(next, "clip-14")
   assert.equal(clip.edited, true)
   assert.equal(clip.events.length, beforeEvents.length)
   assertEventsArray("melody", clip.events, len, "updated melody")
@@ -1518,84 +1534,84 @@ test("updateEvent: нота — beat/dur/midi/vel, снэп, клампы, пе�
   assert.equal(clip.events.some((e) => e.midi === target.midi && e.beat === target.beat && e.dur === target.dur && e.vel === target.vel), false, "исходное событие заменено")
   assert.deepEqual(clip.generatedEvents, srcClip.generatedEvents, "generatedEvents — снимок, не меняется")
   assert.equal(JSON.stringify(clip.events), JSON.stringify(clip.events.slice().sort((a, b) => a.beat - b.beat)), "после смены beat массив отсортирован")
-  assert.equal(clipById(updateEvent(project, "clip-11", 1, { beat: 10.26, dur: 100, midi: 200.4, vel: 2 }), "clip-11").events.length, beforeEvents.length)
+  assert.equal(clipById(updateEvent(project, "clip-14", 1, { beat: 10.26, dur: 100, midi: 200.4, vel: 2 }), "clip-14").events.length, beforeEvents.length)
 
   // dur patch: 0.1 → 0.25; 1.3 → 1.25; dur без patch сохраняет исходную длительность (0.27/1.9 не квантуются).
   const src0 = clone(srcClip.events)
   const ev0 = src0.findIndex((e) => e.dur !== Math.round(e.dur * 4) / 4)
   if (ev0 >= 0) {
-    const kept = updateEvent(project, "clip-11", ev0, { vel: 0.5 })
-    const still = clipById(kept, "clip-11").events.find((e) => e.midi === src0[ev0].midi && e.beat === src0[ev0].beat && e.vel === 0.5)
+    const kept = updateEvent(project, "clip-14", ev0, { vel: 0.5 })
+    const still = clipById(kept, "clip-14").events.find((e) => e.midi === src0[ev0].midi && e.beat === src0[ev0].beat && e.vel === 0.5)
     assert.equal(still.dur, src0[ev0].dur, "длительность генераторского события сохраняется, если patch.dur не передан")
   }
   const idxTiny = src0.findIndex((e) => e.beat < len - 2)
-  const tiny = updateEvent(project, "clip-11", idxTiny, { dur: 0.1 })
-  assert.equal(clipById(tiny, "clip-11").events.find((e) => e.vel === src0[idxTiny].vel && e.midi === src0[idxTiny].midi && e.beat === src0[idxTiny].beat && e.dur === 0.25)?.dur, 0.25)
-  const big = updateEvent(project, "clip-11", idxTiny, { dur: 1.3 })
-  assert.equal(clipById(big, "clip-11").events.find((e) => e.beat === src0[idxTiny].beat && e.vel === src0[idxTiny].vel && e.midi === src0[idxTiny].midi && e.dur === 1.25)?.dur, 1.25)
+  const tiny = updateEvent(project, "clip-14", idxTiny, { dur: 0.1 })
+  assert.equal(clipById(tiny, "clip-14").events.find((e) => e.vel === src0[idxTiny].vel && e.midi === src0[idxTiny].midi && e.beat === src0[idxTiny].beat && e.dur === 0.25)?.dur, 0.25)
+  const big = updateEvent(project, "clip-14", idxTiny, { dur: 1.3 })
+  assert.equal(clipById(big, "clip-14").events.find((e) => e.beat === src0[idxTiny].beat && e.vel === src0[idxTiny].vel && e.midi === src0[idxTiny].midi && e.dur === 1.25)?.dur, 1.25)
   // Сдвиг beat к концу подрезает существующую dur под len - beat.
-  const late = updateEvent(project, "clip-11", 0, { beat: len - 0.25 })
-  const lateEv = clipById(late, "clip-11").events.find((e) => e.beat === len - 0.25)
+  const late = updateEvent(project, "clip-14", 0, { beat: len - 0.25 })
+  const lateEv = clipById(late, "clip-14").events.find((e) => e.beat === len - 0.25)
   assert.equal(lateEv.dur, 0.25, "dur подрезан под len - beat при сдвиге")
   // Клампы полей: midi 999 → 127; midi -5 → 0; vel 0 → 0.05; нечисловые значения игнорируются.
-  const clampHi = updateEvent(project, "clip-11", 0, { midi: 999, vel: 0 })
-  const hiEv = clipById(clampHi, "clip-11").events[0]
+  const clampHi = updateEvent(project, "clip-14", 0, { midi: 999, vel: 0 })
+  const hiEv = clipById(clampHi, "clip-14").events[0]
   assert.equal(hiEv.midi, 127)
   assert.equal(hiEv.vel, 0.05)
-  const clampLo = updateEvent(project, "clip-11", 0, { midi: -5 })
-  assert.equal(clipById(clampLo, "clip-11").events[0].midi, 0)
-  const ignored = updateEvent(project, "clip-11", 0, { midi: "abc", drum: "kick", fx: "air", kind: "drum", track: "drums", beat: "abc" })
-  assert.deepEqual(clipById(ignored, "clip-11").events[0], clone(srcClip.events[0]), "нерелевантные/нечисловые поля игнорируются, kind/track не меняются")
+  const clampLo = updateEvent(project, "clip-14", 0, { midi: -5 })
+  assert.equal(clipById(clampLo, "clip-14").events[0].midi, 0)
+  const ignored = updateEvent(project, "clip-14", 0, { midi: "abc", drum: "kick", fx: "air", kind: "drum", track: "drums", beat: "abc" })
+  assert.deepEqual(clipById(ignored, "clip-14").events[0], clone(srcClip.events[0]), "нерелевантные/нечисловые поля игнорируются, kind/track не меняются")
   // Пустой patch ничего не меняет и не выставляет edited.
-  const noop = updateEvent(project, "clip-11", 0, {})
+  const noop = updateEvent(project, "clip-14", 0, {})
   assert.deepEqual(noop, project, "пустой patch → без изменений (edited остаётся false)")
-  assert.equal(clipById(noop, "clip-11").edited, false)
+  assert.equal(clipById(noop, "clip-14").edited, false)
   // Некорректный индекс / patch.
   for (const badIndex of [-1, 999, 1.5, "abc", null, undefined]) {
-    assert.deepEqual(updateEvent(project, "clip-11", badIndex, { vel: 0.5 }), project, `индекс ${String(badIndex)} → без изменений`)
+    assert.deepEqual(updateEvent(project, "clip-14", badIndex, { vel: 0.5 }), project, `индекс ${String(badIndex)} → без изменений`)
   }
-  assert.deepEqual(updateEvent(project, "clip-11", 0, null), project)
-  assert.deepEqual(updateEvent(project, "clip-11", 0, "x"), project)
+  assert.deepEqual(updateEvent(project, "clip-14", 0, null), project)
+  assert.deepEqual(updateEvent(project, "clip-14", 0, "x"), project)
   assert.deepEqual(updateEvent(project, "nope", 0, { vel: 0.5 }), project)
-  assert.throws(() => updateEvent(null, "clip-11", 0, {}), TypeError)
+  assert.throws(() => updateEvent(null, "clip-14", 0, {}), TypeError)
   void tonic
 })
 
 test("updateEvent: drums — только beat/drum/vel; texture — fx/midi правила", () => {
   const project = createStudioProject() // tonic 57
   const tonic = tonicOf(project)
-  const drums = clipById(project, "clip-7")
+  const drums = clipById(project, "clip-9")
   const dlen = drums.bars * 4
   const dBefore = drums.events.map((e) => clone(e))
   const firstDrum = dBefore[0]
-  const updatedDrums = updateEvent(project, "clip-7", 0, { drum: "tom", vel: 0.5, beat: 1.25, dur: 9, midi: 60 })
-  const dAfter = clipById(updatedDrums, "clip-7").events
+  const updatedDrums = updateEvent(project, "clip-9", 0, { drum: "tom", vel: 0.5, beat: 1.25, dur: 9, midi: 60 })
+  const dAfter = clipById(updatedDrums, "clip-9").events
   assert.deepEqual(dAfter.filter((e) => e.beat === 1.25 && e.drum === "tom" && e.vel === 0.5).length, 1)
   for (const event of dAfter) assertValidEvent("drums", event, dlen, "updated drum")
   // dur/midi не появились; количество событий не изменилось.
   assert.equal(dAfter.length, dBefore.length)
   assert.ok(dAfter.every((e) => !("dur" in e) && !("midi" in e)))
   // Неизвестный drum игнорируется (остаётся прежний), а не сбрасывается в snare.
-  const badDrum = updateEvent(project, "clip-7", 0, { drum: "cowbell", vel: 0.42 })
-  const badEv = clipById(badDrum, "clip-7").events.find((e) => e.vel === 0.42)
+  const badDrum = updateEvent(project, "clip-9", 0, { drum: "cowbell", vel: 0.42 })
+  const badEv = clipById(badDrum, "clip-9").events.find((e) => e.vel === 0.42)
   assert.equal(badEv.drum, firstDrum.drum)
-  const badDrumOnly = updateEvent(project, "clip-7", 0, { drum: "cowbell" })
+  const badDrumOnly = updateEvent(project, "clip-9", 0, { drum: "cowbell" })
   assert.deepEqual(badDrumOnly, project, "только невалидный drum → без фактических изменений")
 
   // texture: chime → midi можно менять; fx→не-chime удаляет midi; не-chime→chime без midi даёт tonic+24.
-  const tex = clipById(project, "clip-12")
+  const tex = clipById(project, "clip-16")
   const texLen = tex.bars * 4
   const chimeIdx = tex.events.findIndex((e) => e.fx === "chime")
   assert.ok(chimeIdx >= 0)
   const chimeEv = tex.events[chimeIdx]
-  const chimeEdited = updateEvent(project, "clip-12", chimeIdx, { midi: 90, vel: 0.42 })
-  const ce = clipById(chimeEdited, "clip-12").events.find((e) => e.fx === "chime" && e.vel === 0.42)
+  const chimeEdited = updateEvent(project, "clip-16", chimeIdx, { midi: 90, vel: 0.42 })
+  const ce = clipById(chimeEdited, "clip-16").events.find((e) => e.fx === "chime" && e.vel === 0.42)
   assert.ok(ce)
   assert.equal(ce.midi, 90)
   assert.equal(ce.beat, chimeEv.beat)
   // chime → impact: midi удаляется.
-  const impactEdit = updateEvent(project, "clip-12", chimeIdx, { fx: "impact", dur: 3.3 })
-  const ie = clipById(impactEdit, "clip-12").events.find((e) => e.fx === "impact" && e.beat === chimeEv.beat && e.vel === chimeEv.vel)
+  const impactEdit = updateEvent(project, "clip-16", chimeIdx, { fx: "impact", dur: 3.3 })
+  const ie = clipById(impactEdit, "clip-16").events.find((e) => e.fx === "impact" && e.beat === chimeEv.beat && e.vel === chimeEv.vel)
   assert.ok(ie)
   assert.equal(ie.midi, undefined, "у impact нет midi")
   assert.equal(ie.dur, 3.25, "dur снэпнут к 0.25")
@@ -1603,29 +1619,29 @@ test("updateEvent: drums — только beat/drum/vel; texture — fx/midi п�
   // не-chime (drone/air/impact) + patch {vel} → midi удаляется (даже если был).
   const droneIdx = tex.events.findIndex((e) => e.fx === "drone")
   assert.ok(droneIdx >= 0)
-  const droneEdit = updateEvent(project, "clip-12", droneIdx, { vel: 0.33 })
-  const de = clipById(droneEdit, "clip-12").events.find((e) => e.fx === "drone")
+  const droneEdit = updateEvent(project, "clip-16", droneIdx, { vel: 0.33 })
+  const de = clipById(droneEdit, "clip-16").events.find((e) => e.fx === "drone")
   assert.equal(de.vel, 0.33)
   assert.equal("midi" in de, false, "updateEvent удаляет midi у не-chime fx")
   // не-chime → chime без midi → tonic+24.
   const airIdx = tex.events.findIndex((e) => e.fx === "air")
   assert.ok(airIdx >= 0)
-  const airToChime = updateEvent(project, "clip-12", airIdx, { fx: "chime" })
-  const ac = clipById(airToChime, "clip-12").events.find((e) => e.fx === "chime" && e.beat === tex.events[airIdx].beat && e.vel === tex.events[airIdx].vel)
+  const airToChime = updateEvent(project, "clip-16", airIdx, { fx: "chime" })
+  const ac = clipById(airToChime, "clip-16").events.find((e) => e.fx === "chime" && e.beat === tex.events[airIdx].beat && e.vel === tex.events[airIdx].vel)
   assert.ok(ac)
   assert.equal(ac.midi, tonic + 24, "chime без midi → tonic+24")
   // chime → chime c patch.midi "abc": старое midi сохраняется.
-  const keepMidi = updateEvent(project, "clip-12", chimeIdx, { midi: "abc", vel: 0.37 })
-  const km = clipById(keepMidi, "clip-12").events.find((e) => e.fx === "chime" && e.vel === 0.37)
+  const keepMidi = updateEvent(project, "clip-16", chimeIdx, { midi: "abc", vel: 0.37 })
+  const km = clipById(keepMidi, "clip-16").events.find((e) => e.fx === "chime" && e.vel === 0.37)
   assert.equal(km.midi, chimeEv.midi)
   // Все события после правок валидны.
   for (const p of [chimeEdited, impactEdit, droneEdit, airToChime, keepMidi]) {
-    for (const event of clipById(p, "clip-12").events) assertValidEvent("texture", event, texLen, "updated texture")
+    for (const event of clipById(p, "clip-16").events) assertValidEvent("texture", event, texLen, "updated texture")
     assertStudioProject(p, "texture edit")
   }
   // fx: patch dur на не-chime тоже работает; beat clamp.
-  const impactBeat = updateEvent(project, "clip-12", droneIdx, { beat: 999, dur: 0.1 })
-  const ib = clipById(impactBeat, "clip-12").events.find((e) => e.fx === "drone")
+  const impactBeat = updateEvent(project, "clip-16", droneIdx, { beat: 999, dur: 0.1 })
+  const ib = clipById(impactBeat, "clip-16").events.find((e) => e.fx === "drone")
   assert.equal(ib.beat, texLen - 0.25)
   assert.equal(ib.dur, 0.25, "dur подрезан и минимум 0.25")
 })
@@ -1633,22 +1649,22 @@ test("updateEvent: drums — только beat/drum/vel; texture — fx/midi п�
 test("removeEvent и restoreClipEvents: удаление/сброс, edited, невалидные индексы", () => {
   const project = createStudioProject()
   const snapshot = clone(project)
-  const srcClip = clipById(project, "clip-11")
+  const srcClip = clipById(project, "clip-14")
   const before = srcClip.events.map((e) => clone(e))
-  const removed = removeEvent(project, "clip-11", 2)
+  const removed = removeEvent(project, "clip-14", 2)
   assert.deepEqual(project, snapshot, "removeEvent не мутирует вход")
   assertStudioProject(removed, "removeEvent")
-  const afterRemove = clipById(removed, "clip-11")
+  const afterRemove = clipById(removed, "clip-14")
   assert.equal(afterRemove.events.length, before.length - 1)
   assert.equal(afterRemove.edited, true)
   assert.deepEqual(afterRemove.events, before.filter((_, i) => i !== 2))
   assert.deepEqual(afterRemove.generatedEvents, srcClip.generatedEvents, "generatedEvents не меняется")
-  assert.deepEqual(removed.clips.filter((c) => c.id !== "clip-11"), project.clips.filter((c) => c.id !== "clip-11"))
+  assert.deepEqual(removed.clips.filter((c) => c.id !== "clip-14"), project.clips.filter((c) => c.id !== "clip-14"))
 
   // restore → events := generatedEvents, edited=false.
-  const restored = restoreClipEvents(removed, "clip-11")
+  const restored = restoreClipEvents(removed, "clip-14")
   assertStudioProject(restored, "restored")
-  const clipRestored = clipById(restored, "clip-11")
+  const clipRestored = clipById(restored, "clip-14")
   assert.deepEqual(clipRestored.events, srcClip.generatedEvents)
   assert.notEqual(clipRestored.events, clipRestored.generatedEvents)
   assert.equal(clipRestored.edited, false)
@@ -1656,91 +1672,91 @@ test("removeEvent и restoreClipEvents: удаление/сброс, edited, н�
 
   // Невалидные индексы → без изменений.
   for (const badIndex of [-1, 999, 1.5, "abc", null, undefined]) {
-    assert.deepEqual(removeEvent(project, "clip-11", badIndex), project, `removeEvent индекс ${String(badIndex)}`)
+    assert.deepEqual(removeEvent(project, "clip-14", badIndex), project, `removeEvent индекс ${String(badIndex)}`)
   }
   assert.deepEqual(removeEvent(project, "nope", 0), project)
   assert.deepEqual(removeEvent(restored, "nope", 0), restored)
   // restore на неотредактированном клипе и на неизвестном id.
-  assert.deepEqual(restoreClipEvents(project, "clip-11"), project)
+  assert.deepEqual(restoreClipEvents(project, "clip-14"), project)
   assert.deepEqual(restoreClipEvents(project, "nope"), project)
-  assert.throws(() => removeEvent(null, "clip-11", 0), TypeError)
-  assert.throws(() => restoreClipEvents(null, "clip-11"), TypeError)
+  assert.throws(() => removeEvent(null, "clip-14", 0), TypeError)
+  assert.throws(() => restoreClipEvents(null, "clip-14"), TypeError)
 
   // Удалить все события клипа → пустой список (валидно), restore возвращает.
   let empty = project
   const count = before.length
-  for (let i = 0; i < count; i += 1) empty = removeEvent(empty, "clip-11", 0)
-  assert.deepEqual(clipById(empty, "clip-11").events, [])
-  assert.equal(clipById(empty, "clip-11").edited, true)
+  for (let i = 0; i < count; i += 1) empty = removeEvent(empty, "clip-14", 0)
+  assert.deepEqual(clipById(empty, "clip-14").events, [])
+  assert.equal(clipById(empty, "clip-14").edited, true)
   assertStudioProject(empty, "all events removed")
-  assert.deepEqual(compileStudioScore(empty).events.filter((e) => e.clipId === "clip-11"), [], "пустой клип не даёт событий в партитуре")
-  const back = restoreClipEvents(empty, "clip-11")
-  assert.deepEqual(clipById(back, "clip-11").events, before)
+  assert.deepEqual(compileStudioScore(empty).events.filter((e) => e.clipId === "clip-14"), [], "пустой клип не даёт событий в партитуре")
+  const back = restoreClipEvents(empty, "clip-14")
+  assert.deepEqual(clipById(back, "clip-14").events, before)
 })
 
 test("свобода ручных правок: наложения и не-аккордовые ноты разрешены; формат и партитура валидны", () => {
   const project = createStudioProject() // tonic 57, A minor
   // Мелодия: два перекрывающихся события и нота вне лада (C# = 61).
-  let p = addEvent(project, "clip-11", { beat: 1, dur: 2, midi: 61, vel: 0.8 })
-  p = addEvent(p, "clip-11", { beat: 1.5, dur: 2, midi: 62.7, vel: 0.7 })
-  const mel = clipById(p, "clip-11")
+  let p = addEvent(project, "clip-14", { beat: 1, dur: 2, midi: 61, vel: 0.8 })
+  p = addEvent(p, "clip-14", { beat: 1.5, dur: 2, midi: 62.7, vel: 0.7 })
+  const mel = clipById(p, "clip-14")
   assert.ok(mel.events.some((e) => e.beat === 1 && e.dur === 2 && e.midi === 61))
   assert.ok(mel.events.some((e) => e.beat === 1.5 && e.dur === 2 && e.midi === 63))
   assertStudioProject(p, "free melody")
   // Гармония: одиночная нота и аккорд из двух нот — можно; drums: нестандартный набор — можно.
-  p = addEvent(p, "clip-9", { beat: 0.25, dur: 3, midi: 40, vel: 0.6 })
-  p = addEvent(p, "clip-9", { beat: 0.25, dur: 0.25, midi: 80, vel: 0.9 })
-  p = addEvent(p, "clip-7", { beat: 3.25, drum: "shaker", vel: 0.5 })
-  p = addEvent(p, "clip-7", { beat: 3.25, drum: "kick", vel: 0.9 })
+  p = addEvent(p, "clip-11", { beat: 0.25, dur: 3, midi: 40, vel: 0.6 })
+  p = addEvent(p, "clip-11", { beat: 0.25, dur: 0.25, midi: 80, vel: 0.9 })
+  p = addEvent(p, "clip-9", { beat: 3.25, drum: "shaker", vel: 0.5 })
+  p = addEvent(p, "clip-9", { beat: 3.25, drum: "kick", vel: 0.9 })
   assertStudioProject(p, "free edits")
   // Партитура включает все ручные события (включая наложения) на абсолютных долях.
   const score = compileStudioScore(p)
-  const manual = score.events.filter((e) => e.clipId === "clip-9" && e.midi === 40)
+  const manual = score.events.filter((e) => e.clipId === "clip-11" && e.midi === 40)
   assert.equal(manual.length, 1)
-  assert.equal(manual[0].beat, 24 + 0.25, "clip-9 стоит на 24-й доле")
+  assert.equal(manual[0].beat, 24 + 0.25, "clip-11 стоит на 24-й доле")
   assert.equal(manual[0].track, "chords")
-  assert.ok(score.events.some((e) => e.clipId === "clip-11" && e.midi === 61 && e.beat === 24 + 1))
-  assert.ok(score.events.some((e) => e.clipId === "clip-11" && e.midi === 63 && e.beat === 24 + 1.5))
+  assert.ok(score.events.some((e) => e.clipId === "clip-14" && e.midi === 61 && e.beat === 24 + 1))
+  assert.ok(score.events.some((e) => e.clipId === "clip-14" && e.midi === 63 && e.beat === 24 + 1.5))
   // Наложения не схлопываются и не удаляются normalize.
-  assert.equal(normalizeStudioProject(clone(p)).clips.find((c) => c.id === "clip-11").events.filter((e) => e.beat === 1).length >= 1, true)
+  assert.equal(normalizeStudioProject(clone(p)).clips.find((c) => c.id === "clip-14").events.filter((e) => e.beat === 1).length >= 1, true)
   // updateEvent может увести ноту в любой midi 0..127 и любую долю; монофония не проверяется.
-  let q = updateEvent(p, "clip-11", 0, { midi: 12, beat: 5.5, dur: 4 })
-  assert.ok(clipById(q, "clip-11").events.some((e) => e.midi === 12 && e.beat === 5.5 && e.dur === 4))
-  q = updateEvent(q, "clip-11", 0, { midi: 127, beat: 12, dur: 3.5 })
-  assert.ok(clipById(q, "clip-11").events.some((e) => e.midi === 127 && e.beat === 12 && e.dur === 3.5))
+  let q = updateEvent(p, "clip-14", 0, { midi: 12, beat: 5.5, dur: 4 })
+  assert.ok(clipById(q, "clip-14").events.some((e) => e.midi === 12 && e.beat === 5.5 && e.dur === 4))
+  q = updateEvent(q, "clip-14", 0, { midi: 127, beat: 12, dur: 3.5 })
+  assert.ok(clipById(q, "clip-14").events.some((e) => e.midi === 127 && e.beat === 12 && e.dur === 3.5))
   assertStudioProject(q, "free update extreme")
 })
 
 test("addEvent/updateEvent/removeEvent/restore отражаются в compileStudioScore", () => {
   const project = createStudioProject()
   const baseScore = compileStudioScore(project)
-  const baseCount = baseScore.events.filter((e) => e.clipId === "clip-11").length
+  const baseCount = baseScore.events.filter((e) => e.clipId === "clip-14").length
   // add → +1 событие в партитуре на абсолютной доле.
-  const added = addEvent(project, "clip-11", { beat: 2.25, dur: 0.5, midi: 79, vel: 0.8 })
+  const added = addEvent(project, "clip-14", { beat: 2.25, dur: 0.5, midi: 79, vel: 0.8 })
   const scoreAdd = compileStudioScore(added)
-  const newEv = scoreAdd.events.find((e) => e.clipId === "clip-11" && e.midi === 79 && e.vel === 0.8)
+  const newEv = scoreAdd.events.find((e) => e.clipId === "clip-14" && e.midi === 79 && e.vel === 0.8)
   assert.ok(newEv)
   assert.equal(newEv.beat, 24 + 2.25, "абсолютная доля = startBeat + beat")
   assert.equal(newEv.track, "melody")
-  assert.equal(scoreAdd.events.filter((e) => e.clipId === "clip-11").length, baseCount + 1)
+  assert.equal(scoreAdd.events.filter((e) => e.clipId === "clip-14").length, baseCount + 1)
   // update → то же событие с новыми полями.
-  const updated = updateEvent(added, "clip-11", clipById(added, "clip-11").events.findIndex((e) => e.midi === 79 && e.vel === 0.8), { midi: 80, beat: 3, dur: 1.25, vel: 0.6 })
+  const updated = updateEvent(added, "clip-14", clipById(added, "clip-14").events.findIndex((e) => e.midi === 79 && e.vel === 0.8), { midi: 80, beat: 3, dur: 1.25, vel: 0.6 })
   const scoreUpd = compileStudioScore(updated)
-  assert.ok(scoreUpd.events.some((e) => e.clipId === "clip-11" && e.midi === 80 && e.beat === 27 && e.dur === 1.25 && e.vel === 0.6))
+  assert.ok(scoreUpd.events.some((e) => e.clipId === "clip-14" && e.midi === 80 && e.beat === 27 && e.dur === 1.25 && e.vel === 0.6))
   assert.equal(
-    scoreUpd.events.some((e) => e.clipId === "clip-11" && e.midi === 79 && e.vel === 0.8 && e.beat === 24 + 2.25),
+    scoreUpd.events.some((e) => e.clipId === "clip-14" && e.midi === 79 && e.vel === 0.8 && e.beat === 24 + 2.25),
     false,
     "добавленное событие заменено обновлённым"
   )
-  assert.equal(scoreUpd.events.filter((e) => e.clipId === "clip-11").length, baseCount + 1)
+  assert.equal(scoreUpd.events.filter((e) => e.clipId === "clip-14").length, baseCount + 1)
   // remove → −1.
-  const removed = removeEvent(updated, "clip-11", clipById(updated, "clip-11").events.findIndex((e) => e.midi === 80 && e.beat === 3 && e.dur === 1.25 && e.vel === 0.6))
-  assert.equal(compileStudioScore(removed).events.filter((e) => e.clipId === "clip-11").length, baseCount)
+  const removed = removeEvent(updated, "clip-14", clipById(updated, "clip-14").events.findIndex((e) => e.midi === 80 && e.beat === 3 && e.dur === 1.25 && e.vel === 0.6))
+  assert.equal(compileStudioScore(removed).events.filter((e) => e.clipId === "clip-14").length, baseCount)
   // restore → ровно как базовая партитура.
-  const restored = restoreClipEvents(removed, "clip-11")
+  const restored = restoreClipEvents(removed, "clip-14")
   assert.deepEqual(compileStudioScore(restored).events, baseScore.events)
   // Изменения затронули только выбранный клип: остальные события партитуры совпадают.
-  assert.deepEqual(compileStudioScore(added).events.filter((e) => e.clipId !== "clip-11"), baseScore.events.filter((e) => e.clipId !== "clip-11"))
+  assert.deepEqual(compileStudioScore(added).events.filter((e) => e.clipId !== "clip-14"), baseScore.events.filter((e) => e.clipId !== "clip-14"))
 })
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -1809,29 +1825,29 @@ test("compileStudioScore: поля, totalBeats, сортировка beat → TR
 
 test("compileStudioScore: наложения и дубли клипов суммируются; tie-break по clipId (числовой суффикс)", () => {
   const project = createStudioProject()
-  const src = clipById(project, "clip-8") // bass @24, bars 4
+  const src = clipById(project, "clip-10") // bass @24, bars 4
   // Второй клип на той же дорожке и с тем же startBeat (пересечение разрешено).
-  const withOverlap = duplicateClip(project, "clip-8", { startBeat: src.startBeat })
-  assert.equal(withOverlap.clips.length, 25)
-  assert.equal(withOverlap.clips[24].id, "clip-25")
+  const withOverlap = duplicateClip(project, "clip-10", { startBeat: src.startBeat })
+  assert.equal(withOverlap.clips.length, 33)
+  assert.equal(withOverlap.clips[32].id, "clip-33")
   const baseScore = compileStudioScore(project)
   const score = compileStudioScore(withOverlap)
   const baseBass = baseScore.events.filter((e) => e.track === "bass")
   const overlapEvents = score.events.filter((e) => e.track === "bass")
   assert.equal(overlapEvents.length, baseBass.length + src.events.length, "события наложенного клипа добавляются")
   assert.equal(score.events.length, baseScore.events.length + src.events.length)
-  // При равных beat/track сначала идёт клип с меньшим номером (clip-8), затем clip-25.
+  // При равных beat/track сначала идёт клип с меньшим номером (clip-10), затем clip-33.
   const at24 = score.events.filter((e) => e.track === "bass" && e.beat === 24)
   const ids = at24.map((e) => e.clipId)
-  assert.ok(ids.includes("clip-8") && ids.includes("clip-25"))
-  const first25 = ids.indexOf("clip-25")
-  assert.ok(ids.slice(first25).every((id) => id === "clip-25"), "clip-25 идёт после clip-8")
-  assert.ok(ids.slice(0, first25).every((id) => id === "clip-8"))
+  assert.ok(ids.includes("clip-10") && ids.includes("clip-33"))
+  const first25 = ids.indexOf("clip-33")
+  assert.ok(ids.slice(first25).every((id) => id === "clip-33"), "clip-33 идёт после clip-10")
+  assert.ok(ids.slice(0, first25).every((id) => id === "clip-10"))
   // События внутри одного клипа с равным beat сохраняют исходный порядок.
-  const c8 = at24.filter((e) => e.clipId === "clip-8")
+  const c8 = at24.filter((e) => e.clipId === "clip-10")
   const origin8 = src.events.filter((e) => e.beat === 0)
   assert.deepEqual(c8.map((e) => [e.midi, e.dur, e.vel]), origin8.map((e) => [e.midi, e.dur, e.vel]))
-  const c25 = at24.filter((e) => e.clipId === "clip-25")
+  const c25 = at24.filter((e) => e.clipId === "clip-33")
   assert.deepEqual(c25.map((e) => [e.midi, e.dur, e.vel]), origin8.map((e) => [e.midi, e.dur, e.vel]), "копия имеет те же события")
   assertStudioProject(withOverlap, "overlap duplicate")
 })
@@ -1841,17 +1857,17 @@ test("compileStudioScore: фильтрует невалидные события
   const baseCount = compileStudioScore(project).events.length
   // Портим копию: невалидные события и клип с неизвестной дорожкой.
   const broken = clone(project)
-  const drumClip = broken.clips.find((c) => c.id === "clip-7")
+  const drumClip = broken.clips.find((c) => c.id === "clip-9")
   drumClip.events.push({ kind: "note", beat: 0, dur: 1, midi: 60, vel: 0.5 }) // не тот kind
   drumClip.events.push({ kind: "drum", beat: 0, drum: "cowbell", vel: 0.5 }) // не тот барабан
   drumClip.events.push({ kind: "drum", beat: 0, drum: "kick", vel: 9 }) // vel вне диапазона
   drumClip.events.push({ kind: "drum", beat: -1, drum: "kick", vel: 0.5 }) // отрицательный beat
-  const melClip = broken.clips.find((c) => c.id === "clip-11")
+  const melClip = broken.clips.find((c) => c.id === "clip-14")
   melClip.events.push({ kind: "note", beat: 0, dur: 1, midi: 300, vel: 0.5 }) // midi вне
   melClip.events.push({ kind: "note", beat: 0, dur: 0, midi: 60, vel: 0.5 }) // dur <= 0
   melClip.events.push({ kind: "note", beat: 0, dur: 1, vel: 0.5 }) // нет midi
   melClip.events.push({ kind: "drum", beat: 0, drum: "kick", vel: 0.5 }) // не тот kind
-  const texClip = broken.clips.find((c) => c.id === "clip-12")
+  const texClip = broken.clips.find((c) => c.id === "clip-16")
   texClip.events.push({ kind: "fx", beat: 0, dur: 1, fx: "chime", vel: 0.5 }) // chime без midi
   texClip.events.push({ kind: "fx", beat: 0, dur: 1, fx: "nope", vel: 0.5 }) // неизвестный fx
   texClip.events.push({ kind: "note", beat: 0, dur: 1, midi: 60, vel: 0.5 })
@@ -1892,7 +1908,7 @@ test("compileStudioScore: устойчив к «сырому» проекту �
   const baseCount = baseScore.events.length
   // Сырой проект в обход normalizeStudioProject: в клипы добавлены события за границами.
   const raw = clone(project)
-  const melody = raw.clips.find((c) => c.id === "clip-11") // bars 4 → len 16, start 24
+  const melody = raw.clips.find((c) => c.id === "clip-14") // bars 4 → len 16, start 24
   const len = melody.bars * 4
   const melodyBefore = melody.events.length
   melody.events.push(
@@ -1905,7 +1921,7 @@ test("compileStudioScore: устойчив к «сырому» проекту �
     { kind: "note", beat: len - 0.25, dur: 0.25, midi: 12, vel: 0.8 }, // валидная последняя граница → включается
     { kind: "note", beat: 2.25, dur: 0.5, midi: 13, vel: 0.8 } // валидное внутри → включается
   )
-  const drums = raw.clips.find((c) => c.id === "clip-7") // drums, bars 4 → len 16, start 24
+  const drums = raw.clips.find((c) => c.id === "clip-9") // drums, bars 4 → len 16, start 24
   const drumsLen = drums.bars * 4
   const drumsBefore = drums.events.length
   drums.events.push(
@@ -1918,20 +1934,20 @@ test("compileStudioScore: устойчив к «сырому» проекту �
   assert.deepEqual(raw, rawSnapshot, "compileStudioScore не мутирует сырой проект")
   // Из добавленных событий включены только 2 валидных note в melody и 1 drum в drums.
   assert.equal(score.events.length, baseCount + 3, "события за границами клипов не попали в партитуру")
-  const melodyAdded = score.events.filter((e) => e.clipId === "clip-11" && (e.midi === 12 || e.midi === 13))
+  const melodyAdded = score.events.filter((e) => e.clipId === "clip-14" && (e.midi === 12 || e.midi === 13))
   assert.equal(melodyAdded.length, 2)
-  assert.equal(score.events.filter((e) => e.clipId === "clip-11").length, melodyBefore + 2)
+  assert.equal(score.events.filter((e) => e.clipId === "clip-14").length, melodyBefore + 2)
   for (const badMidi of [2, 3, 4, 5, 6]) {
-    assert.equal(score.events.some((e) => e.clipId === "clip-11" && e.midi === badMidi), false, `событие midi ${badMidi} вне клипа отброшено`)
+    assert.equal(score.events.some((e) => e.clipId === "clip-14" && e.midi === badMidi), false, `событие midi ${badMidi} вне клипа отброшено`)
   }
   const boundary = melodyAdded.find((e) => e.midi === 12)
   assert.equal(boundary.beat, 24 + len - 0.25, "последняя допустимая доля клипа: startBeat + len − 0.25")
   assert.equal(boundary.dur, 0.25)
   assert.ok(melodyAdded.some((e) => e.midi === 13 && e.beat === 24 + 2.25))
   // drums: beat == len отброшен, beat == len − 0.25 включён.
-  assert.equal(score.events.filter((e) => e.clipId === "clip-7").length, drumsBefore + 1)
-  assert.equal(score.events.some((e) => e.clipId === "clip-7" && e.beat === 24 + drumsLen), false, "drum на границе len отброшен")
-  assert.ok(score.events.some((e) => e.clipId === "clip-7" && e.beat === 24 + 15.75 && e.drum === "crash" && e.vel === 0.83), "drum на len − 0.25 включён")
+  assert.equal(score.events.filter((e) => e.clipId === "clip-9").length, drumsBefore + 1)
+  assert.equal(score.events.some((e) => e.clipId === "clip-9" && e.beat === 24 + drumsLen), false, "drum на границе len отброшен")
+  assert.ok(score.events.some((e) => e.clipId === "clip-9" && e.beat === 24 + 15.75 && e.drum === "crash" && e.vel === 0.83), "drum на len − 0.25 включён")
   // Общий инвариант партитуры: каждое событие лежит внутри своего клипа (и по dur — для note/fx).
   for (const event of score.events) {
     const clip = raw.clips.find((c) => c.id === event.clipId)
@@ -1948,8 +1964,8 @@ test("compileStudioScore: устойчив к «сырому» проекту �
   const normalized = normalizeStudioProject(clone(raw))
   const normalizedScore = compileStudioScore(normalized)
   assert.equal(normalizedScore.events.length, baseCount + 9, "normalize зажал 7 melody-событий (fx отброшен) и 2 drum-события в границы клипов")
-  assert.equal(normalized.clips.find((c) => c.id === "clip-11").events.length, melodyBefore + 7, "normalize: 7 melody-событий зажаты в границы клипа, fx отброшен")
-  assert.equal(normalized.clips.find((c) => c.id === "clip-7").events.length, drumsBefore + 2, "normalize: оба drum-события зажаты в границы клипа")
+  assert.equal(normalized.clips.find((c) => c.id === "clip-14").events.length, melodyBefore + 7, "normalize: 7 melody-событий зажаты в границы клипа, fx отброшен")
+  assert.equal(normalized.clips.find((c) => c.id === "clip-9").events.length, drumsBefore + 2, "normalize: оба drum-события зажаты в границы клипа")
   assertStudioProject(normalized, "normalize raw out-of-bounds")
   // Сырой проект после всех проверок не изменён.
   assert.deepEqual(raw, rawSnapshot)
@@ -1973,12 +1989,12 @@ test("normalizeStudioProject: валидный проект (объект/JSON-�
   edited = setBpm(edited, 92)
   edited = setBars(edited, 26)
   edited = addGeneratedClip(edited, { trackId: "drums", character: "build", bars: 1, seed: 31, density: 0.8, variation: 0.9, startBeat: 12.5 })
-  edited = duplicateClip(edited, "clip-8", { startBeat: 40 })
-  edited = updateEvent(edited, "clip-7", 0, { drum: "kick", vel: 0.4 })
-  edited = addEvent(edited, "clip-12", { fx: "riser", beat: 2, dur: 1.5, vel: 0.3 })
-  edited = moveClip(edited, "clip-10", { startBeat: 30.5, trackId: "melody" })
-  edited = regenerateClip(edited, "clip-11", { seed: 88 })
-  edited = removeClip(edited, "clip-24")
+  edited = duplicateClip(edited, "clip-10", { startBeat: 40 })
+  edited = updateEvent(edited, "clip-9", 0, { drum: "kick", vel: 0.4 })
+  edited = addEvent(edited, "clip-16", { fx: "riser", beat: 2, dur: 1.5, vel: 0.3 })
+  edited = moveClip(edited, "clip-13", { startBeat: 30.5, trackId: "melody" })
+  edited = regenerateClip(edited, "clip-14", { seed: 88 })
+  edited = removeClip(edited, "clip-31")
   const snap2 = clone(edited)
   assert.deepEqual(normalizeStudioProject(JSON.parse(JSON.stringify(edited))), edited)
   assert.deepEqual(edited, snap2, "normalize не мутирует сложный вход")
@@ -2099,8 +2115,8 @@ test("normalizeStudioProject: клипы — фильтр дорожек, id, ba
       null,
       rawClip({ id: "", trackId: "melody", startBeat: 7.26, bars: 3, character: "nope", seed: "abc", density: "abc", variation: 2 }),
       rawClip({ id: "custom-A", trackId: "bass", startBeat: -99, bars: 0, character: "intro", seed: -5, density: -1, variation: "abc" }),
-      rawClip({ id: "clip-7", trackId: "chords", startBeat: 9999, bars: 3, seed: 1e9 }),
-      rawClip({ id: "clip-8", trackId: "arp", startBeat: 0, bars: 100, seed: 0 }),
+      rawClip({ id: "clip-9", trackId: "chords", startBeat: 9999, bars: 3, seed: 1e9 }),
+      rawClip({ id: "clip-10", trackId: "arp", startBeat: 0, bars: 100, seed: 0 }),
     ],
   }
   const snapshot = clone(raw)
@@ -2139,13 +2155,13 @@ test("normalizeStudioProject: клипы — фильтр дорожек, id, ba
   assert.equal(c.seed, 0, "отрицательный сид → 0")
   assert.equal(c.density, 0)
   assert.equal(c.variation, DEFAULT_CLIP_VARIATION)
-  // clip-7: startBeat 9999 → clamp (64 - bars)*4; seed 1e9 → 999999.
-  const d = p.clips.find((x) => x.id === "clip-7")
+  // clip-9: startBeat 9999 → clamp (64 - bars)*4; seed 1e9 → 999999.
+  const d = p.clips.find((x) => x.id === "clip-9")
   assert.equal(d.startBeat, (64 - d.bars) * 4)
   assert.equal(d.seed, 999999)
   assert.equal(d.bars, 4, "bars 3 → 4")
-  // clip-8: bars 100 → 8.
-  assert.equal(p.clips.find((x) => x.id === "clip-8").bars, 8)
+  // clip-10: bars 100 → 8.
+  assert.equal(p.clips.find((x) => x.id === "clip-10").bars, 8)
   // nextClipId = max(текущий, max numeric id + 1); новые id не конфликтуют.
   assert.ok(p.nextClipId >= 9, `nextClipId ${p.nextClipId}`)
   const ids = p.clips.map((x) => x.id)
@@ -2155,18 +2171,18 @@ test("normalizeStudioProject: клипы — фильтр дорожек, id, ba
     if (m) assert.ok(p.nextClipId > Number(m[1]), `nextClipId > ${clip.id}`)
   }
   // events/generatedEvents: отсутствующие/битые → копия events.
-  const raw2 = { version: 2, clips: [rawClip({ id: "clip-1", generatedEvents: "oops" }), rawClip({ id: "clip-2", events: [], generatedEvents: [] }), rawClip({ id: "clip-3", generatedEvents: [] })] }
+  const raw2 = { version: 2, clips: [rawClip({ id: "clip-1", generatedEvents: "oops" }), rawClip({ id: "clip-2", events: [], generatedEvents: [] }), rawClip({ id: "clip-4", generatedEvents: [] })] }
   const p2 = normalizeStudioProject(raw2)
   assert.deepEqual(p2.clips[0].generatedEvents, p2.clips[0].events, "битый generatedEvents → копия events")
   assert.deepEqual(p2.clips[1].events, [])
   assert.deepEqual(p2.clips[1].generatedEvents, [])
   assert.equal(p2.clips[2].events.length, 1)
   assert.deepEqual(p2.clips[2].generatedEvents, p2.clips[2].events, "пустой generatedEvents при непустых events → копия events")
-  assert.equal(p2.nextClipId, 4, "nextClipId = max numeric id + 1")
+  assert.equal(p2.nextClipId, 5, "nextClipId = max numeric id + 1")
   // nextClipId: max(текущий, max numeric+1).
-  const p3 = normalizeStudioProject({ version: 2, nextClipId: 2, clips: [rawClip({ id: "clip-7" })] })
-  assert.equal(p3.nextClipId, 8)
-  const p4 = normalizeStudioProject({ version: 2, nextClipId: 100, clips: [rawClip({ id: "clip-7" })] })
+  const p3 = normalizeStudioProject({ version: 2, nextClipId: 2, clips: [rawClip({ id: "clip-9" })] })
+  assert.equal(p3.nextClipId, 10, "max numeric id 9 + 1")
+  const p4 = normalizeStudioProject({ version: 2, nextClipId: 100, clips: [rawClip({ id: "clip-9" })] })
   assert.equal(p4.nextClipId, 100)
   const p5 = normalizeStudioProject({ version: 2, nextClipId: "abc", clips: [] })
   assert.equal(p5.nextClipId, 1)
@@ -2188,7 +2204,7 @@ test("normalizeStudioProject: события — фильтр по дорожк�
     clips: [
       { id: "clip-1", trackId: "melody", startBeat: 0, bars: 2, character: "verse", seed: 1, density: 0.5, variation: 0.5, events: melodyEvents, generatedEvents: "bad" },
       { id: "clip-2", trackId: "drums", startBeat: 0, bars: 2, character: "verse", seed: 1, density: 0.5, variation: 0.5, events: [{ kind: "drum", beat: 0.1, drum: "kick", vel: 0.9 }, { kind: "drum", beat: 0.4, drum: "cowbell", vel: 0.4 }, { kind: "note", beat: 0, dur: 1, midi: 60, vel: 0.5 }, { kind: "drum", beat: 99, drum: "snare", vel: 0.7, dur: 5, midi: 60 }], generatedEvents: [] },
-      { id: "clip-3", trackId: "texture", startBeat: 0, bars: 2, character: "verse", seed: 1, density: 0.5, variation: 0.5, events: [
+      { id: "clip-4", trackId: "texture", startBeat: 0, bars: 2, character: "verse", seed: 1, density: 0.5, variation: 0.5, events: [
         { kind: "fx", beat: 0, dur: 100, fx: "drone", midi: 45, vel: 0.3 },
         { kind: "fx", beat: 0, dur: 1, fx: "chime", vel: 0.4 },
         { kind: "fx", beat: 0, dur: 1, fx: "chime", midi: 300, vel: 0.4 },
@@ -2236,7 +2252,7 @@ test("normalizeStudioProject: события — фильтр по дорожк�
 
   // texture: drone с midi 45 и dur → кламп; chime без midi → tonic+24; chime midi 300 → 127;
   // impact с нецелым midi → midi убран; nope → chime (с midi tonic+24); note → drop; air dur<0 → дефолт 1, vel 2 → 1, beat 0.1 → 0.
-  const tx = p.clips.find((c) => c.id === "clip-3")
+  const tx = p.clips.find((c) => c.id === "clip-4")
   assert.equal(tx.events.length, 6, "note и nope→chime: 7 записей − note = 6")
   const fxKinds = tx.events.map((e) => e.fx)
   assert.deepEqual(fxKinds.slice().sort(), ["air", "chime", "chime", "chime", "drone", "impact"].sort())
@@ -2322,7 +2338,7 @@ test("studio mix: getMix/setMix/хелперы работают с studio-про
 test("mix сохраняется через все пересборки: add/duplicate/move/regenerate/edit/remove/setBars/style/bpm/base/clear/reset", () => {
   const project = createStudioProject()
   const custom = {
-    volumes: { drums: 0.21, bass: 0.32, chords: 0.43, arp: 0.54, melody: 0.65, texture: 0.16 },
+    volumes: { drums: 0.21, perc: 0.58, bass: 0.32, chords: 0.43, keys: 0.64, arp: 0.54, melody: 0.65, fx: 0.62, texture: 0.16 },
     muted: ["texture"],
     solo: ["drums", "melody"],
     master: 0.37,
@@ -2332,19 +2348,19 @@ test("mix сохраняется через все пересборки: add/dup
   const keep = (label, p) => assert.deepEqual(p.mix, custom, `${label}: mix сохранён`)
   let p = addGeneratedClip(start, { trackId: "melody", character: "chorus", bars: 2, seed: 5, startBeat: 20 })
   keep("addGeneratedClip", p)
-  p = duplicateClip(p, "clip-8", { startBeat: 40 })
+  p = duplicateClip(p, "clip-10", { startBeat: 40 })
   keep("duplicateClip", p)
-  p = moveClip(p, "clip-11", { startBeat: 60, trackId: "arp" })
+  p = moveClip(p, "clip-14", { startBeat: 60, trackId: "arp" })
   keep("moveClip", p)
-  p = regenerateClip(p, "clip-7", { seed: 77 })
+  p = regenerateClip(p, "clip-9", { seed: 77 })
   keep("regenerateClip", p)
-  p = updateEvent(p, "clip-7", 0, { drum: "kick", vel: 0.4 })
+  p = updateEvent(p, "clip-9", 0, { drum: "kick", vel: 0.4 })
   keep("updateEvent", p)
-  p = addEvent(p, "clip-12", { fx: "riser", beat: 1, dur: 1.5, vel: 0.3 })
+  p = addEvent(p, "clip-16", { fx: "riser", beat: 1, dur: 1.5, vel: 0.3 })
   keep("addEvent", p)
-  p = removeEvent(p, "clip-12", 0)
+  p = removeEvent(p, "clip-16", 0)
   keep("removeEvent", p)
-  p = removeClip(p, "clip-24")
+  p = removeClip(p, "clip-31")
   keep("removeClip", p)
   p = setBars(p, 28)
   keep("setBars", p)
@@ -2360,7 +2376,7 @@ test("mix сохраняется через все пересборки: add/dup
   keep("base after all", buildBaseProject(p, { seed: 7, style: "battle", form: "contrast" }))
   // wipe-операции не трогают исходный start.
   assert.deepEqual(start.mix, custom, "исходный проект не мутирован")
-  assert.equal(start.clips.length, 24)
+  assert.equal(start.clips.length, 32)
 })
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -2375,18 +2391,18 @@ test("все операции model.js чистые: замороженный п
     for (const trackId of TRACK_IDS) generateClipPreview(frozen, { trackId, character: "chorus", bars: 2, seed: 5 })
     generateClipPreview(frozen, { trackId: "melody", character: "chorus", bars: 2 })
     addGeneratedClip(frozen, { trackId: "melody", character: "chorus", bars: 2, seed: 5, startBeat: 20 })
-    duplicateClip(frozen, "clip-8")
-    regenerateClip(frozen, "clip-7", { seed: 5 })
-    regenerateClip(frozen, "clip-7", { rng: makeRng(3) })
-    removeClip(frozen, "clip-7")
-    moveClip(frozen, "clip-7", { startBeat: 30.5, trackId: "melody" })
+    duplicateClip(frozen, "clip-10")
+    regenerateClip(frozen, "clip-9", { seed: 5 })
+    regenerateClip(frozen, "clip-9", { rng: makeRng(3) })
+    removeClip(frozen, "clip-9")
+    moveClip(frozen, "clip-9", { startBeat: 30.5, trackId: "melody" })
     setBars(frozen, 24)
     setStyle(frozen, "forest")
     setBpm(frozen, 110)
-    addEvent(frozen, "clip-11", {})
-    updateEvent(frozen, "clip-11", 0, { vel: 0.5 })
-    removeEvent(frozen, "clip-11", 0)
-    restoreClipEvents(frozen, "clip-11")
+    addEvent(frozen, "clip-14", {})
+    updateEvent(frozen, "clip-14", 0, { vel: 0.5 })
+    removeEvent(frozen, "clip-14", 0)
+    restoreClipEvents(frozen, "clip-14")
     buildBaseProject(frozen, { seed: 42, style: "battle", form: "wave" })
     clearStudioClips(frozen)
     resetStudioProject(frozen)
@@ -2426,7 +2442,7 @@ test("TypeError только на не-объект project; неизвестн�
   assert.deepEqual(regenerateClip(project, "nope", { seed: 1 }), project)
   assert.deepEqual(removeClip(project, "nope"), project)
   assert.deepEqual(moveClip(project, "nope", { startBeat: 4 }), project)
-  assert.deepEqual(moveClip(project, "clip-7", { trackId: "nope" }), project)
+  assert.deepEqual(moveClip(project, "clip-9", { trackId: "nope" }), project)
   assert.deepEqual(addEvent(project, "nope", {}), project)
   assert.deepEqual(updateEvent(project, "nope", 0, {}), project)
   assert.deepEqual(removeEvent(project, "nope", 0), project)
@@ -2454,9 +2470,9 @@ test("комплексный сценарий: основа → правки →
   let project = setMix(createStudioProject(), { volumes: { drums: 0.7, bass: 0.8 }, trackId: "arp", master: 0.6 })
   const mixBefore = clone(project.mix)
   // 2. Перетаскиваем мелодию припева вверх на 2 такта (8 долей) и на дорожку arp.
-  const melody = clipById(project, "clip-11")
-  project = moveClip(project, "clip-11", { startBeat: melody.startBeat + 8, trackId: "arp" })
-  let clip = clipById(project, "clip-11")
+  const melody = clipById(project, "clip-14")
+  project = moveClip(project, "clip-14", { startBeat: melody.startBeat + 8, trackId: "arp" })
+  let clip = clipById(project, "clip-14")
   assert.equal(clip.startBeat, 32)
   assert.equal(clip.trackId, "arp")
   assert.equal(clip.edited, false)
@@ -2477,13 +2493,13 @@ test("комплексный сценарий: основа → правки →
   assert.ok(clip.events.some((e) => e.midi === 81 && e.dur === 0.5 && e.vel === 0.9))
   assert.ok(clip.events.some((e) => e.midi === 69 && e.beat === 7.75))
   // 5. Дублируем и сдвигаем дубль; регенерируем основной.
-  project = duplicateClip(project, "clip-7", { startBeat: 44 })
+  project = duplicateClip(project, "clip-9", { startBeat: 44 })
   const dupId = `clip-${project.nextClipId - 1}`
   project = moveClip(project, dupId, { startBeat: 46.26 })
   assert.equal(clipById(project, dupId).startBeat, 46.5)
-  project = regenerateClip(project, "clip-7", { seed: 4321 })
-  assert.equal(clipById(project, "clip-7").seed, 4321)
-  assert.equal(clipById(project, "clip-7").edited, false)
+  project = regenerateClip(project, "clip-9", { seed: 4321 })
+  assert.equal(clipById(project, "clip-9").seed, 4321)
+  assert.equal(clipById(project, "clip-9").edited, false)
   // 6. Меняем тембр и темп; собираем партитуру; проверяем микс и консистентность.
   project = setStyle(project, "battle")
   project = setBpm(project, 124)
@@ -2534,10 +2550,10 @@ test("граничные значения: 64 такта, startBeat у пред�
   assert.equal(compileStudioScore(p).totalBeats, 256)
   // startBeat за пределом → clamp к 248 (для bars 2).
   const tooFar = addGeneratedClip(project, { trackId: "drums", character: "outro", bars: 2, seed: 7, startBeat: 500 })
-  assert.equal(tooFar.clips[24].startBeat, 248)
+  assert.equal(tooFar.clips[32].startBeat, 248)
   // Клип на 8 тактов в конце: maxStart = (64-8)*4 = 224.
   const big = addGeneratedClip(project, { trackId: "drums", character: "outro", bars: 8, seed: 7, startBeat: 1000 })
-  assert.equal(big.clips[24].startBeat, 224)
+  assert.equal(big.clips[32].startBeat, 224)
   assert.equal(big.bars, 64)
   // Пустой клип (все события удалены) валиден; его можно перемещать/дублировать/регенерировать.
   let emptyClip = clearStudioClips(project) // 0 клипов
@@ -2594,7 +2610,7 @@ test("v2.4/v2.6: все 15 тембров в студии — createStudioProjec
     assert.equal(score.bpm, meta.bpm)
     assert.equal(score.form, meta.form)
     assert.ok(score.events.length > 0, `${style}: пустая партитура`)
-    assert.equal(new Set(score.events.map((e) => e.track)).size, TRACK_IDS.length, `${style}: в основе звучат все 6 дорожек`)
+    assert.deepEqual([...new Set(score.events.map((e) => e.track))].sort(), TRACK_IDS.filter((t) => isTrackInStyle(t, style)).sort(), `${style}: звучат все дорожки стилевой палитры`)
     // Детерминизм.
     assert.deepEqual(createStudioProject({ style }), project, `${style}: детерминизм createStudioProject`)
     // buildBaseProject с любым тембром.
@@ -2640,7 +2656,7 @@ test("v2.4/v2.6: все 15 тембров в студии — createStudioProjec
     const added = addGeneratedClip(project, { trackId: "melody", character: "chorus", bars: 2, seed: 33, startBeat: 8 })
     assertStudioProject(added, `add ${style}`)
     const addedClip = added.clips[added.clips.length - 1]
-    assert.equal(addedClip.id, "clip-25")
+    assert.equal(addedClip.id, "clip-33")
     assert.ok(addedClip.events.length > 0)
     const regen = regenerateClip(added, addedClip.id, { seed: 44 })
     assertStudioProject(regen, `regen ${style}`)
@@ -2679,30 +2695,44 @@ function sectionGroups(project) {
 }
 
 function assertEnergyLayers(group, tag) {
-  const sorted = group.tracks.slice().sort()
-  const key = sorted.join(",")
-  // v2.8: intro/outro бывают тихими (бас+гармония или только гармония),
-  // атмосферными (intro: +drums+texture), полными (outro: +arp) и финальными (+melody).
+  // v2.9: в группах появились perc/keys/fx. Убираем fx (переходы — всегда minEnergy 0),
+  // perc допускаем в verse/build/chorus/bridge (палитра/энергия), keys — в build/chorus;
+  // в intro/outro — только прежние слои (perc/keys туда не попадают).
+  const all = group.tracks.slice().sort()
+  const core = all.filter((t) => t !== "fx")
+  const without = (arr, t) => arr.filter((x) => x !== t)
+  let c = core
+  let allowedPerc = false
+  let allowedKeys = false
+  let allowed
   if (group.character === "intro") {
-    assert.ok(["chords", "bass,chords", "bass,chords,drums,texture"].includes(key), `${tag}: intro tracks ${key}`)
+    allowed = [["bass", "chords"], ["chords"], ["bass", "chords", "drums", "texture"]]
   } else if (group.character === "outro") {
-    assert.ok(
-      ["chords", "bass,chords", "arp,bass,chords,drums,texture", "arp,bass,chords,drums,melody,texture"].includes(key),
-      `${tag}: outro tracks ${key}`
-    )
+    allowed = [["bass", "chords"], ["chords"], ["arp", "bass", "chords", "drums", "texture"], ["arp", "bass", "chords", "drums", "melody", "texture"]]
   } else if (group.character === "verse") {
-    assert.deepEqual(sorted, ["bass", "chords", "drums", "texture"], `${tag}: куплет — drums/bass/chords/texture`)
+    allowedPerc = true
+    c = without(core, "perc")
+    allowed = [["bass", "chords", "drums", "texture"]]
   } else if (group.character === "build") {
-    assert.deepEqual(sorted, ["arp", "bass", "chords", "drums", "texture"], `${tag}: разгон — без мелодии (energy < .70)`)
+    allowedPerc = true
+    allowedKeys = true
+    c = without(without(core, "perc"), "keys")
+    allowed = [["arp", "bass", "chords", "drums", "texture"]]
   } else if (group.character === "chorus") {
-    assert.deepEqual(sorted, TRACK_IDS.slice().sort(), `${tag}: припев — все 6 дорожек`)
+    allowedPerc = true
+    allowedKeys = true
+    c = without(without(core, "perc"), "keys")
+    allowed = [["arp", "bass", "chords", "drums", "melody", "texture"]]
   } else if (group.character === "bridge") {
-    assert.ok(sorted.includes("drums") && sorted.includes("bass") && sorted.includes("chords"), `${tag}: бридж — drums/bass/chords`)
-    assert.ok(!sorted.includes("arp") && !sorted.includes("melody"), `${tag}: бридж — без арпеджио/мелодии`)
-    for (const track of sorted) assert.ok(["drums", "bass", "chords", "texture"].includes(track), `${tag}: лишняя дорожка ${track} в бридже`)
+    allowedPerc = true
+    c = without(core, "perc")
+    allowed = [["bass", "chords", "drums"], ["bass", "chords", "drums", "texture"]]
   } else {
     assert.fail(`${tag}: неизвестный character ${group.character}`)
   }
+  if (!allowedPerc) assert.ok(!core.includes("perc"), `${tag}: perc недопустима в ${group.character} (${all.join(",")})`)
+  if (!allowedKeys) assert.ok(!core.includes("keys"), `${tag}: keys недопустимы в ${group.character} (${all.join(",")})`)
+  assert.ok(allowed.some((a) => a.join(",") === c.join(",")), `${tag}: ${group.character} tracks ${all.join(",")}`)
 }
 
 /** Инварианты вариативной основы v2.8 (по восстановленным из клипов секциям). */
@@ -2746,7 +2776,7 @@ function assertBaseInvariants(project, { target, form, tag = "" }) {
   })
   if (target >= 12) {
     const last = groups[groups.length - 1]
-    const lastKey = last.tracks.slice().sort().join(",")
+    const lastKey = last.tracks.filter((t) => t !== "fx").slice().sort().join(",")
     if (last.character === "outro" && (lastKey === "bass,chords" || lastKey === "chords")) {
       assert.equal(groups[groups.length - 2].character, "chorus", `${tag}: тихий финал должен идти после припева`)
     }
@@ -2758,7 +2788,7 @@ test("v2.5 buildBaseProject({bars}): 8/12/16/20/24/28/32/40/48 — ровно ta
   let project = createStudioProject({ seed: 4242, style: "night", form: "classic" })
   project = setMix(project, { trackId: "drums", volume: 0.31, muted: true, master: 0.44 })
   project = toggleSolo(project, "melody")
-  project = updateEvent(project, "clip-7", 0, { vel: 0.5 })
+  project = updateEvent(project, "clip-9", 0, { vel: 0.5 })
   project = addGeneratedClip(project, { trackId: "melody", character: "chorus", bars: 2, seed: 5, startBeat: 40 })
   const snapshot = clone(project)
   for (const target of [8, 12, 16, 20, 24, 28, 32, 40, 48]) {
@@ -2873,7 +2903,7 @@ test("v2.5 buildBaseProject({bars}): крайние/мусор; без bars — 
       assert.equal(expected, 4)
       assert.equal(groups.length, 1)
       assert.equal(groups[0].character, "chorus")
-      assert.equal(p.clips.length, 6)
+      assert.equal(p.clips.length, 8)
     }
     assert.deepEqual(buildBaseProject(base, { bars: input }), p, `bars ${input}: детерминизм`)
   }
@@ -2881,7 +2911,7 @@ test("v2.5 buildBaseProject({bars}): крайние/мусор; без bars — 
   const four = buildBaseProject(base, { bars: 4 })
   assert.equal(four.bars, 4)
   assert.deepEqual(sectionGroups(four).map((g) => g.character), ["chorus"])
-  assert.equal(four.clips.length, 6)
+  assert.equal(four.clips.length, 8)
   // Кастомные 36/44/52/56/60/64 — арка продолжается, сумма = target.
   for (const target of [36, 44, 52, 56, 60, 64]) {
     const p = buildBaseProject(base, { bars: target })
@@ -2903,7 +2933,7 @@ test("v2.5 buildBaseProject({bars}): крайние/мусор; без bars — 
 test("v2.5 addGeneratedSection: 6 клипов (все дорожки), общие параметры, id/nextClipId, авто-продление, детерминизм", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "drums", volume: 0.3, muted: true, master: 0.41 })
-  project = updateEvent(project, "clip-7", 0, { vel: 0.5 })
+  project = updateEvent(project, "clip-9", 0, { vel: 0.5 })
   const snapshot = clone(project)
   const beforeClips = clone(project.clips)
   const beforeBars = project.bars
@@ -2911,17 +2941,17 @@ test("v2.5 addGeneratedSection: 6 клипов (все дорожки), общи
   const added = addGeneratedSection(project, { character: "chorus", bars: 4, seed: 777, density: 0.7, variation: 0.3, startBeat: 20.26 })
   assert.deepEqual(project, snapshot, "addGeneratedSection не мутирует вход")
   assertStudioProject(added, "addGeneratedSection")
-  assert.equal(added.clips.length, beforeClips.length + 6, "+6 клипов")
+  assert.equal(added.clips.length, beforeClips.length + 9, "+6 клипов")
   assert.deepEqual(added.clips.slice(0, beforeClips.length), beforeClips, "старые клипы не тронуты")
-  const six = added.clips.slice(-6)
-  assert.deepEqual(six.map((c) => c.trackId), TRACK_IDS, "по одному клипу на каждую из 6 дорожек (порядок TRACK_IDS)")
-  assert.deepEqual(six.map((c) => c.id), ["clip-25", "clip-26", "clip-27", "clip-28", "clip-29", "clip-30"])
-  assert.equal(added.nextClipId, 31, "nextClipId += 6")
+  const six = added.clips.slice(-9)
+  assert.deepEqual(six.map((c) => c.trackId), TRACK_IDS, "по одному клипу на каждую из 9 дорожек (порядок TRACK_IDS)")
+  assert.deepEqual(six.map((c) => c.id), ["clip-33", "clip-34", "clip-35", "clip-36", "clip-37", "clip-38", "clip-39", "clip-40", "clip-41"])
+  assert.equal(added.nextClipId, 42, "nextClipId += 9")
   for (const clip of six) {
     assert.equal(clip.startBeat, 20.5, "startBeat: снэп 0.5")
     assert.equal(clip.bars, 4, "одинаковые bars")
     assert.equal(clip.character, "chorus", "одинаковый character")
-    assert.equal(clip.seed, 777, "один seed на все 6")
+    assert.equal(clip.seed, 777, "один seed на все 9")
     assert.equal(clip.density, 0.7)
     assert.equal(clip.variation, 0.3)
     assert.equal(clip.edited, false)
@@ -2930,8 +2960,8 @@ test("v2.5 addGeneratedSection: 6 клипов (все дорожки), общи
     assert.notEqual(clip.generatedEvents, clip.events)
     assertEventsArray(clip.trackId, clip.events, 16, `addSection ${clip.trackId}`)
   }
-  assert.deepEqual(six.map((c) => c.startBeat), [20.5, 20.5, 20.5, 20.5, 20.5, 20.5], "одинаковый startBeat")
-  assert.equal(new Set(six.map((c) => JSON.stringify(c.events))).size, 6, "события дорожек не идентичны")
+  assert.deepEqual(six.map((c) => c.startBeat), [20.5, 20.5, 20.5, 20.5, 20.5, 20.5, 20.5, 20.5, 20.5], "одинаковый startBeat")
+  assert.equal(new Set(six.map((c) => JSON.stringify(c.events))).size, 9, "события дорожек не идентичны")
   // Все midi — в ладу проекта (общий key/scale для всех дорожек).
   const scalePcs = new Set(SCALES[added.scale].steps.map((s) => (48 + KEYS[added.key].semitone + s) % 12))
   for (const clip of six) {
@@ -2948,10 +2978,10 @@ test("v2.5 addGeneratedSection: 6 клипов (все дорожки), общи
 
   // Дефолты: character=verse, bars=4, startBeat=0, density .62/variation .45, производный seed 1..999999.
   const def = addGeneratedSection(createStudioProject())
-  assert.equal(def.clips.length, 30)
-  const defSix = def.clips.slice(-6)
+  assert.equal(def.clips.length, 41)
+  const defSix = def.clips.slice(-9)
   assert.deepEqual(defSix.map((c) => c.trackId), TRACK_IDS)
-  assert.deepEqual(defSix.map((c) => c.id), ["clip-25", "clip-26", "clip-27", "clip-28", "clip-29", "clip-30"])
+  assert.deepEqual(defSix.map((c) => c.id), ["clip-33", "clip-34", "clip-35", "clip-36", "clip-37", "clip-38", "clip-39", "clip-40", "clip-41"])
   for (const clip of defSix) {
     assert.equal(clip.character, "verse")
     assert.equal(clip.bars, 4)
@@ -2960,46 +2990,46 @@ test("v2.5 addGeneratedSection: 6 клипов (все дорожки), общи
     assert.equal(clip.variation, DEFAULT_CLIP_VARIATION)
     assert.ok(clip.events.length > 0, `${clip.trackId}: пустые события по умолчанию`)
   }
-  assert.equal(new Set(defSix.map((c) => c.seed)).size, 1, "один seed на все 6")
+  assert.equal(new Set(defSix.map((c) => c.seed)).size, 1, "один seed на все 9")
   assert.ok(Number.isInteger(defSix[0].seed) && defSix[0].seed >= 1 && defSix[0].seed <= 999999)
   assert.deepEqual(addGeneratedSection(createStudioProject()), def, "без seed — детерминировано от состояния проекта")
   // Повторный вызов +6; без seed — новый производный seed/события.
   const again = addGeneratedSection(def)
-  assert.equal(again.clips.length, 36)
-  assert.deepEqual(again.clips.slice(-6).map((c) => c.id), ["clip-31", "clip-32", "clip-33", "clip-34", "clip-35", "clip-36"])
-  assert.equal(again.nextClipId, 37)
+  assert.equal(again.clips.length, 50)
+  assert.deepEqual(again.clips.slice(-9).map((c) => c.id), ["clip-42", "clip-43", "clip-44", "clip-45", "clip-46", "clip-47", "clip-48", "clip-49", "clip-50"])
+  assert.equal(again.nextClipId, 51)
   assert.notEqual(again.clips[again.clips.length - 1].seed, def.clips[def.clips.length - 1].seed, "новый вызов без seed — новый производный сид")
   assert.notDeepEqual(again.clips[again.clips.length - 1].events, def.clips[def.clips.length - 1].events)
 
   // Пересечения разрешены: второй пакет на ту же позицию и пакет поверх существующих клипов.
   const twice = addGeneratedSection(added, { character: "chorus", bars: 4, seed: 777, density: 0.7, variation: 0.3, startBeat: 20.26 })
-  assert.equal(twice.clips.length, added.clips.length + 6)
-  assert.equal(twice.nextClipId, added.nextClipId + 6)
-  assert.equal(twice.clips.filter((c) => c.startBeat === 20.5).length, 12, "оба пакета на одной позиции (пересечение разрешено)")
-  assert.equal(twice.clips.filter((c) => c.startBeat === 20.5 && c.character === "chorus").length, 12)
+  assert.equal(twice.clips.length, added.clips.length + 9)
+  assert.equal(twice.nextClipId, added.nextClipId + 9)
+  assert.equal(twice.clips.filter((c) => c.startBeat === 20.5).length, 18, "оба пакета на одной позиции (пересечение разрешено)")
+  assert.equal(twice.clips.filter((c) => c.startBeat === 20.5 && c.character === "chorus").length, 18)
   const overlap = addGeneratedSection(project, { character: "verse", bars: 4, seed: 5, startBeat: 8 })
-  assert.equal(overlap.clips.filter((c) => c.startBeat === 8).length, 10, "6 новых поверх 4 существующих клипов @8")
-  assert.equal(overlap.clips.length, 30)
+  assert.equal(overlap.clips.filter((c) => c.startBeat === 8).length, 14, "9 новых поверх 5 существующих клипов @8")
+  assert.equal(overlap.clips.length, 41)
   assert.equal(compileStudioScore(overlap).totalBeats, overlap.bars * 4)
   assert.ok(compileStudioScore(overlap).events.length > compileStudioScore(project).events.length, "события наложенных клипов попадают в партитуру")
 
   // Авто-продление у конца таймлайна: 78 + 2*4 = 86 долей → 22 такта.
   const late = addGeneratedSection(project, { character: "verse", bars: 2, seed: 5, startBeat: 78 })
-  assert.equal(late.clips.length, 30)
-  assert.equal(late.clips[late.clips.length - 6].startBeat, 78)
+  assert.equal(late.clips.length, 41)
+  assert.equal(late.clips[late.clips.length - 9].startBeat, 78)
   assert.equal(late.bars, Math.ceil((78 + 8) / 4))
   assert.equal(late.bars, 22)
   assertStudioProject(late, "add section late")
   // clamp старта к (64 - bars)*4; огромный → 64 такта.
   const tooLate = addGeneratedSection(project, { character: "verse", bars: 4, seed: 5, startBeat: 9999 })
-  assert.equal(tooLate.clips[tooLate.clips.length - 6].startBeat, (64 - 4) * 4)
+  assert.equal(tooLate.clips[tooLate.clips.length - 9].startBeat, (64 - 4) * 4)
   assert.equal(tooLate.bars, 64)
   assertStudioProject(tooLate, "add section too late")
   // Снэп 0.5 / отрицательный → 0.
-  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: 7.26 }).clips.at(-6).startBeat, 7.5)
-  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: 7.24 }).clips.at(-6).startBeat, 7)
-  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: -9 }).clips.at(-6).startBeat, 0)
-  assert.equal(addGeneratedSection(project, { character: "verse", bars: 1, seed: 1, startBeat: 3.3 }).clips.at(-6).startBeat, 3.5)
+  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: 7.26 }).clips.at(-9).startBeat, 7.5)
+  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: 7.24 }).clips.at(-9).startBeat, 7)
+  assert.equal(addGeneratedSection(project, { character: "verse", bars: 2, seed: 1, startBeat: -9 }).clips.at(-9).startBeat, 0)
+  assert.equal(addGeneratedSection(project, { character: "verse", bars: 1, seed: 1, startBeat: 3.3 }).clips.at(-9).startBeat, 3.5)
 })
 
 test("v2.5 addGeneratedSection: invalid → no-op; новые стили × character × bars — 6 непустых разных клипов", () => {
@@ -3023,7 +3053,7 @@ test("v2.5 addGeneratedSection: invalid → no-op; новые стили × char
   assert.deepEqual(addGeneratedSection(project, null), addGeneratedSection(project, {}))
   assert.deepEqual(addGeneratedSection(project, "x"), addGeneratedSection(project, {}))
 
-  const base = createStudioProject() // night, 24 клипа, nextClipId 25, bars 20
+  const base = createStudioProject() // night, 32 клипа, nextClipId 25, bars 20
   for (const style of Object.keys(STYLES)) {
     for (const character of Object.keys(SECTION_TYPES)) {
       for (const bars of [1, 2, 4, 8]) {
@@ -3031,12 +3061,12 @@ test("v2.5 addGeneratedSection: invalid → no-op; новые стили × char
         const styled = setStyle(base, style)
         const res = addGeneratedSection(styled, { character, bars, seed: 4242, startBeat: 12 })
         assertStudioProject(res, tag)
-        assert.equal(res.clips.length, 30, `${tag}: +6`)
-        assert.equal(res.nextClipId, 31, `${tag}: nextClipId`)
-        const six = res.clips.slice(-6)
+        assert.equal(res.clips.length, 41, `${tag}: +9`)
+        assert.equal(res.nextClipId, 42, `${tag}: nextClipId`)
+        const six = res.clips.slice(-9)
         assert.deepEqual(six.map((c) => c.trackId), TRACK_IDS, `${tag}: все 6 дорожек`)
-        assert.deepEqual(six.map((c) => c.id), ["clip-25", "clip-26", "clip-27", "clip-28", "clip-29", "clip-30"])
-        assert.equal(new Set(six.map((c) => JSON.stringify(c.events))).size, 6, `${tag}: события дорожек должны различаться`)
+        assert.deepEqual(six.map((c) => c.id), ["clip-33", "clip-34", "clip-35", "clip-36", "clip-37", "clip-38", "clip-39", "clip-40", "clip-41"])
+        assert.equal(new Set(six.map((c) => JSON.stringify(c.events))).size, 9, `${tag}: события дорожек должны различаться`)
         for (const clip of six) {
           assert.equal(clip.character, character, `${tag}: character`)
           assert.equal(clip.bars, bars, `${tag}: bars`)
@@ -3061,16 +3091,16 @@ test("v2.5 addGeneratedSection: invalid → no-op; новые стили × char
 test("v2.5 clearClipEvents: events=[], edited=true, generatedEvents цел; restore/идемпотентность/независимость", () => {
   let project = createStudioProject()
   project = setMix(project, { trackId: "bass", volume: 0.4, muted: true, master: 0.5 })
-  project = updateEvent(project, "clip-9", 0, { vel: 0.33 })
+  project = updateEvent(project, "clip-11", 0, { vel: 0.33 })
   const snapshot = clone(project)
-  const target = clipById(project, "clip-9") // chords, chorus @24
+  const target = clipById(project, "clip-11") // chords, chorus @24
   assert.ok(target.events.length > 0)
   const origEvents = clone(target.events)
 
-  const cleared = clearClipEvents(project, "clip-9")
+  const cleared = clearClipEvents(project, "clip-11")
   assert.deepEqual(project, snapshot, "clearClipEvents не мутирует вход")
   assertStudioProject(cleared, "cleared")
-  const clip = clipById(cleared, "clip-9")
+  const clip = clipById(cleared, "clip-11")
   assert.deepEqual(clip.events, [], "events очищены")
   assert.equal(clip.edited, true, "edited=true")
   assert.deepEqual(clip.generatedEvents, target.generatedEvents, "generatedEvents сохраняется")
@@ -3080,28 +3110,28 @@ test("v2.5 clearClipEvents: events=[], edited=true, generatedEvents цел; rest
   assert.deepEqual(cleared.mix, project.mix, "mix не изменился")
   assert.equal(cleared.bars, project.bars)
   assert.equal(cleared.nextClipId, project.nextClipId)
-  assert.deepEqual(cleared.clips.filter((c) => c.id !== "clip-9"), project.clips.filter((c) => c.id !== "clip-9"), "другие клипы не тронуты")
-  assert.equal(compileStudioScore(cleared).events.filter((e) => e.clipId === "clip-9").length, 0, "события клипа исчезли из партитуры")
+  assert.deepEqual(cleared.clips.filter((c) => c.id !== "clip-11"), project.clips.filter((c) => c.id !== "clip-11"), "другие клипы не тронуты")
+  assert.equal(compileStudioScore(cleared).events.filter((e) => e.clipId === "clip-11").length, 0, "события клипа исчезли из партитуры")
   assert.equal(compileStudioScore(cleared).events.length, compileStudioScore(project).events.length - target.events.length)
   // Идемпотентность.
-  assert.deepEqual(clearClipEvents(cleared, "clip-9"), cleared, "повторная очистка идемпотентна")
-  assert.equal(clipById(clearClipEvents(cleared, "clip-9"), "clip-9").edited, true)
+  assert.deepEqual(clearClipEvents(cleared, "clip-11"), cleared, "повторная очистка идемпотентна")
+  assert.equal(clipById(clearClipEvents(cleared, "clip-11"), "clip-11").edited, true)
 
   // restore возвращает generatedEvents (снимок генерации, не ручные правки) и edited=false.
-  const restored = restoreClipEvents(cleared, "clip-9")
+  const restored = restoreClipEvents(cleared, "clip-11")
   assertStudioProject(restored, "restored after clear")
-  assert.deepEqual(clipById(restored, "clip-9").events, target.generatedEvents, "restore вернул generatedEvents")
-  assert.equal(clipById(restored, "clip-9").edited, false)
-  assert.deepEqual(clipById(restored, "clip-9").generatedEvents, target.generatedEvents)
-  assert.deepEqual(restored.clips.filter((c) => c.id !== "clip-9"), project.clips.filter((c) => c.id !== "clip-9"))
+  assert.deepEqual(clipById(restored, "clip-11").events, target.generatedEvents, "restore вернул generatedEvents")
+  assert.equal(clipById(restored, "clip-11").edited, false)
+  assert.deepEqual(clipById(restored, "clip-11").generatedEvents, target.generatedEvents)
+  assert.deepEqual(restored.clips.filter((c) => c.id !== "clip-11"), project.clips.filter((c) => c.id !== "clip-11"))
   assert.deepEqual(restored.mix, project.mix)
-  assert.notDeepEqual(clipById(restored, "clip-9").events, origEvents, "ручная правка (vel .33) не вернулась — вернулся снимок генерации")
+  assert.notDeepEqual(clipById(restored, "clip-11").events, origEvents, "ручная правка (vel .33) не вернулась — вернулся снимок генерации")
 
   // У неотредактированного клипа clear + restore = исходный проект.
   const plain = createStudioProject()
-  const plainCleared = clearClipEvents(plain, "clip-11")
-  assert.deepEqual(clipById(plainCleared, "clip-11").events, [])
-  assert.deepEqual(restoreClipEvents(plainCleared, "clip-11"), plain, "clear + restore = исходный проект (неотредактированный клип)")
+  const plainCleared = clearClipEvents(plain, "clip-14")
+  assert.deepEqual(clipById(plainCleared, "clip-14").events, [])
+  assert.deepEqual(restoreClipEvents(plainCleared, "clip-14"), plain, "clear + restore = исходный проект (неотредактированный клип)")
 
   // Неизвестный id / мусор → клон без изменений.
   for (const badId of ["nope", "", null, undefined, 42, {}]) {
@@ -3109,35 +3139,36 @@ test("v2.5 clearClipEvents: events=[], edited=true, generatedEvents цел; rest
     assert.deepEqual(res, project, `неизвестный id ${String(badId)} → без изменений`)
     assert.notEqual(res, project)
   }
-  assert.throws(() => clearClipEvents(null, "clip-9"), TypeError)
-  assert.throws(() => clearClipEvents("x", "clip-9"), TypeError)
+  assert.throws(() => clearClipEvents(null, "clip-11"), TypeError)
+  assert.throws(() => clearClipEvents("x", "clip-11"), TypeError)
 
   // После очистки полотно можно заполнить с нуля; restore возвращает сгенерированное.
-  const fromScratch = addEvent(cleared, "clip-9", { beat: 0, dur: 1, midi: tonicOf(cleared), vel: 0.7 })
-  assert.equal(clipById(fromScratch, "clip-9").events.length, 1, "новое событие добавляется в пустой клип")
-  assert.equal(clipById(fromScratch, "clip-9").edited, true)
-  assert.deepEqual(clipById(fromScratch, "clip-9").generatedEvents, target.generatedEvents, "снимок генерации по-прежнему цел")
+  const fromScratch = addEvent(cleared, "clip-11", { beat: 0, dur: 1, midi: tonicOf(cleared), vel: 0.7 })
+  assert.equal(clipById(fromScratch, "clip-11").events.length, 1, "новое событие добавляется в пустой клип")
+  assert.equal(clipById(fromScratch, "clip-11").edited, true)
+  assert.deepEqual(clipById(fromScratch, "clip-11").generatedEvents, target.generatedEvents, "снимок генерации по-прежнему цел")
   assert.ok(
-    compileStudioScore(fromScratch).events.some((e) => e.clipId === "clip-9" && e.beat === target.startBeat && e.midi === tonicOf(cleared)),
+    compileStudioScore(fromScratch).events.some((e) => e.clipId === "clip-11" && e.beat === target.startBeat && e.midi === tonicOf(cleared)),
     "новое событие попало в партитуру на абсолютной доле startBeat"
   )
-  const restored2 = restoreClipEvents(fromScratch, "clip-9")
-  assert.deepEqual(clipById(restored2, "clip-9").events, target.generatedEvents)
-  assert.equal(clipById(restored2, "clip-9").edited, false)
-  assert.notDeepEqual(clipById(restored2, "clip-9").events, origEvents, "после правки и restore вернулся снимок генерации, а не ручная правка")
+  const restored2 = restoreClipEvents(fromScratch, "clip-11")
+  assert.deepEqual(clipById(restored2, "clip-11").events, target.generatedEvents)
+  assert.equal(clipById(restored2, "clip-11").edited, false)
+  assert.notDeepEqual(clipById(restored2, "clip-11").events, origEvents, "после правки и restore вернулся снимок генерации, а не ручная правка")
   // Очистка клипа с уже пустыми событиями (edited=false) — становится edited=true, остальное как было.
-  const emptyEventsProject = clearClipEvents(createStudioProject(), "clip-11")
-  const twiceCleared = clearClipEvents(emptyEventsProject, "clip-11")
+  const emptyEventsProject = clearClipEvents(createStudioProject(), "clip-14")
+  const twiceCleared = clearClipEvents(emptyEventsProject, "clip-14")
   assert.deepEqual(twiceCleared, emptyEventsProject)
   // clear после ручных правок: снимок генерации не меняется.
-  const editedProject = updateEvent(project, "clip-9", 0, { vel: 0.5 })
-  const editedCleared = clearClipEvents(editedProject, "clip-9")
-  assert.deepEqual(clipById(editedCleared, "clip-9").generatedEvents, target.generatedEvents)
-  assert.equal(clipById(editedCleared, "clip-9").edited, true)
-  assert.deepEqual(clipById(restoreClipEvents(editedCleared, "clip-9"), "clip-9").events, target.generatedEvents)
+  const editedProject = updateEvent(project, "clip-11", 0, { vel: 0.5 })
+  const editedCleared = clearClipEvents(editedProject, "clip-11")
+  assert.deepEqual(clipById(editedCleared, "clip-11").generatedEvents, target.generatedEvents)
+  assert.equal(clipById(editedCleared, "clip-11").edited, true)
+  assert.deepEqual(clipById(restoreClipEvents(editedCleared, "clip-11"), "clip-11").events, target.generatedEvents)
 
   // Цикл по всем дорожкам: clear + restore возвращает клип как был.
   for (const trackId of TRACK_IDS) {
+    if (trackId === "perc") continue // night-палитра без перкуссии; perc проверяется в v2.9-тестах
     const p = createStudioProject()
     const sample = firstClipOfTrack(p, trackId)
     assert.ok(sample && sample.events.length > 0, `${trackId}: нет клипа с событиями`)
@@ -3312,9 +3343,9 @@ test("v2.6 customTimbre: set/clear/setStyle/build/reset/normalize/compile — с
   assert.deepEqual(normalizeStudioProject(clone(custom)), custom, "normalize round-trip с custom")
   // Прочие операции сохраняют custom (clone).
   assert.deepEqual(setBpm(custom, 101).customTimbre, timbre)
-  assert.deepEqual(addEvent(custom, "clip-11", {}).customTimbre, timbre)
-  assert.deepEqual(clearClipEvents(custom, "clip-9").customTimbre, timbre)
-  assert.deepEqual(moveClip(custom, "clip-3", { startBeat: 10 }).customTimbre, timbre)
+  assert.deepEqual(addEvent(custom, "clip-14", {}).customTimbre, timbre)
+  assert.deepEqual(clearClipEvents(custom, "clip-11").customTimbre, timbre)
+  assert.deepEqual(moveClip(custom, "clip-4", { startBeat: 10 }).customTimbre, timbre)
   assert.deepEqual(addGeneratedSection(custom).customTimbre, timbre)
   // Ошибки на не-объект.
   assert.throws(() => setCustomTimbre(null, timbre), TypeError)
@@ -3324,7 +3355,7 @@ test("v2.6 customTimbre: set/clear/setStyle/build/reset/normalize/compile — с
 test("v2.6 planClipGroupMove / moveClips: групповой сдвиг, конвертация дорожек, clamp, авто-продление", () => {
   const base = createStudioProject()
   const row = (trackId) => TRACK_IDS.indexOf(trackId)
-  const ids = ["clip-3", "clip-5", "clip-8"] // drums@8 (row0), chords@8 (row2), bass@24 (row1); +1 → bass, arp, chords
+  const ids = ["clip-4", "clip-6", "clip-10"] // drums@8 (row0), chords@8 (row2), bass@24 (row1); +1 → bass, arp, chords
   const snapshot = clone(base)
   const plan = planClipGroupMove(base, ids, 3.26, 1)
   assert.deepEqual(plan, { deltaBeat: 3.5, deltaRow: 1 })
@@ -3353,8 +3384,8 @@ test("v2.6 planClipGroupMove / moveClips: групповой сдвиг, кон�
   assert.deepEqual(moveClips(base, ids, 3.26, 1), moved, "детерминизм")
 
   // Та же дорожка (deltaRow 0): события и edited сохраняются.
-  const editedBase = updateEvent(base, "clip-5", 0, { vel: 0.5 })
-  assert.equal(clipById(editedBase, "clip-5").edited, true)
+  const editedBase = updateEvent(base, "clip-6", 0, { vel: 0.5 })
+  assert.equal(clipById(editedBase, "clip-6").edited, true)
   const sameTrack = moveClips(editedBase, ids, 2, 0)
   for (const id of ids) {
     const before = clipById(editedBase, id)
@@ -3366,35 +3397,35 @@ test("v2.6 planClipGroupMove / moveClips: групповой сдвиг, кон�
     assert.deepEqual(after.generatedEvents, before.generatedEvents)
   }
 
-  // Строки: deltaRow целое −5..5; выход целевой дорожки за 0..5 → deltaRow 0.
-  assert.deepEqual(planClipGroupMove(base, ["clip-3"], 0, 9), { deltaBeat: 0, deltaRow: 5 }, "clamp +5 (drums row0→texture row5)")
-  assert.deepEqual(planClipGroupMove(base, ["clip-3"], 0, -9), { deltaBeat: 0, deltaRow: 0 }, "drums вверх → нельзя")
-  assert.deepEqual(planClipGroupMove(base, ["clip-6"], 0, 1), { deltaBeat: 0, deltaRow: 0 }, "texture вниз → нельзя")
+  // Строки: deltaRow целое −5..5; clamp к диапазону дорожек 0..8 (9 дорожек v2.9).
+  assert.deepEqual(planClipGroupMove(base, ["clip-4"], 0, 9), { deltaBeat: 0, deltaRow: 5 }, "clamp +5 (drums row0→texture row5)")
+  assert.deepEqual(planClipGroupMove(base, ["clip-4"], 0, -9), { deltaBeat: 0, deltaRow: 0 }, "drums вверх → нельзя")
+  assert.deepEqual(planClipGroupMove(base, ["clip-8"], 0, 1), { deltaBeat: 0, deltaRow: 0 }, "texture вниз → нельзя")
   assert.deepEqual(planClipGroupMove(base, ["clip-1"], 0, 1), { deltaBeat: 0, deltaRow: 1 }, "bass row1 → chords row2")
-  assert.deepEqual(planClipGroupMove(base, ["clip-3", "clip-4"], 0, 9), { deltaBeat: 0, deltaRow: 0 }, "хотя бы одна цель вне 0..5 → 0")
-  assert.deepEqual(planClipGroupMove(base, ["clip-3"], 0, 1.5), { deltaBeat: 0, deltaRow: 0 }, "дробный deltaRow → 0")
-  assert.deepEqual(planClipGroupMove(base, ["clip-3"], 0, "abc"), { deltaBeat: 0, deltaRow: 0 })
-  assert.deepEqual(planClipGroupMove(base, ["clip-3", "clip-4"], 0, 5), { deltaBeat: 0, deltaRow: 0 })
+  assert.deepEqual(planClipGroupMove(base, ["clip-4", "clip-5"], 0, 9), { deltaBeat: 0, deltaRow: 5 }, "clamp +5: drums→row5, bass→row7 (в пределах 0..8)")
+  assert.deepEqual(planClipGroupMove(base, ["clip-4"], 0, 1.5), { deltaBeat: 0, deltaRow: 0 }, "дробный deltaRow → 0")
+  assert.deepEqual(planClipGroupMove(base, ["clip-4"], 0, "abc"), { deltaBeat: 0, deltaRow: 0 })
+  assert.deepEqual(planClipGroupMove(base, ["clip-4", "clip-5"], 0, 5), { deltaBeat: 0, deltaRow: 5 }, "+5 допустим: bass row2→7 ≤ 8")
   // Снэп к 0.5.
-  assert.equal(planClipGroupMove(base, ["clip-3"], 0.26, 0).deltaBeat, 0.5)
-  assert.equal(planClipGroupMove(base, ["clip-3"], 0.24, 0).deltaBeat, 0)
-  assert.equal(planClipGroupMove(base, ["clip-3"], 1.26, 0).deltaBeat, 1.5)
-  assert.equal(planClipGroupMove(base, ["clip-3"], 1.13, 0).deltaBeat, 1)
+  assert.equal(planClipGroupMove(base, ["clip-4"], 0.26, 0).deltaBeat, 0.5)
+  assert.equal(planClipGroupMove(base, ["clip-4"], 0.24, 0).deltaBeat, 0)
+  assert.equal(planClipGroupMove(base, ["clip-4"], 1.26, 0).deltaBeat, 1.5)
+  assert.equal(planClipGroupMove(base, ["clip-4"], 1.13, 0).deltaBeat, 1)
   // Clamp по краям: отрицательный — min startBeat к 0; положительный — конец к 64 тактам.
-  assert.deepEqual(planClipGroupMove(base, ["clip-3", "clip-8"], -100, 0), { deltaBeat: -8, deltaRow: 0 })
-  const back = moveClips(base, ["clip-3", "clip-8"], -100, 0)
-  assert.equal(clipById(back, "clip-3").startBeat, 0)
-  assert.equal(clipById(back, "clip-8").startBeat, 16)
+  assert.deepEqual(planClipGroupMove(base, ["clip-4", "clip-10"], -100, 0), { deltaBeat: -8, deltaRow: 0 })
+  const back = moveClips(base, ["clip-4", "clip-10"], -100, 0)
+  assert.equal(clipById(back, "clip-4").startBeat, 0)
+  assert.equal(clipById(back, "clip-10").startBeat, 16)
   assertStudioProject(back, "moveClips back")
-  assert.deepEqual(planClipGroupMove(base, ["clip-7", "clip-8"], 1000, 0), { deltaBeat: 216, deltaRow: 0 })
-  const far = moveClips(base, ["clip-7", "clip-8"], 1000, 0)
+  assert.deepEqual(planClipGroupMove(base, ["clip-9", "clip-10"], 1000, 0), { deltaBeat: 216, deltaRow: 0 })
+  const far = moveClips(base, ["clip-9", "clip-10"], 1000, 0)
   assert.equal(far.bars, 64, "авто-продление до 64 тактов")
-  for (const id of ["clip-7", "clip-8"]) {
+  for (const id of ["clip-9", "clip-10"]) {
     const c = clipById(far, id)
     assert.equal(c.startBeat + c.bars * 4, 256, `${id}: конец = 64 такта`)
   }
   assertStudioProject(far, "moveClips far")
-  assert.equal(clipById(far, "clip-3").startBeat, clipById(base, "clip-3").startBeat, "невыбранные клипы не сдвинуты")
+  assert.equal(clipById(far, "clip-4").startBeat, clipById(base, "clip-4").startBeat, "невыбранные клипы не сдвинуты")
   // Пустые/невалидные id / нулевой план → клон без изменений.
   for (const bad of [[], ["nope"], null, undefined, "nope", [42, null]]) {
     assert.deepEqual(planClipGroupMove(base, bad, 4, 1), { deltaBeat: 0, deltaRow: 0 })
@@ -3407,28 +3438,28 @@ test("v2.6 planClipGroupMove / moveClips: групповой сдвиг, кон�
   assert.throws(() => planClipGroupMove(null, ids, 1, 0), TypeError)
   assert.throws(() => moveClips(null, ids, 1, 0), TypeError)
   // removeClips
-  const removed = removeClips(base, ["clip-3", "clip-8", "nope", "clip-3", 42])
+  const removed = removeClips(base, ["clip-4", "clip-10", "nope", "clip-4", 42])
   assert.deepEqual(base, snapshot, "removeClips не мутирует вход")
   assertStudioProject(removed, "removeClips")
-  assert.equal(removed.clips.length, 22)
-  assert.deepEqual(removed.clips, base.clips.filter((c) => !["clip-3", "clip-8"].includes(c.id)))
+  assert.equal(removed.clips.length, 30)
+  assert.deepEqual(removed.clips, base.clips.filter((c) => !["clip-4", "clip-10"].includes(c.id)))
   assert.equal(removed.nextClipId, base.nextClipId, "nextClipId не уменьшается")
   assert.equal(removed.bars, base.bars, "bars не уменьшается")
   assert.deepEqual(removed.mix, base.mix)
   assert.equal(
     compileStudioScore(removed).events.length,
-    compileStudioScore(base).events.length - clipById(base, "clip-3").events.length - clipById(base, "clip-8").events.length
+    compileStudioScore(base).events.length - clipById(base, "clip-4").events.length - clipById(base, "clip-10").events.length
   )
   for (const bad of [[], ["nope"], null, undefined, "nope", [null, 42]]) {
     const res = removeClips(base, bad)
     assert.deepEqual(res, base)
     assert.notEqual(res, base)
   }
-  assert.equal(removeClips(base, "clip-3").clips.length, 23, "одиночный id строкой")
+  assert.equal(removeClips(base, "clip-4").clips.length, 31, "одиночный id строкой")
   const all = removeClips(base, base.clips.map((c) => c.id))
   assert.deepEqual(all.clips, [])
   assert.equal(all.bars, 20)
-  assert.equal(all.nextClipId, 25)
+  assert.equal(all.nextClipId, 33)
   assertStudioProject(all, "removeClips all")
   assert.throws(() => removeClips(null, []), TypeError)
 })
@@ -3436,7 +3467,7 @@ test("v2.6 planClipGroupMove / moveClips: групповой сдвиг, кон�
 test("v2.6 planEventGroupMove / moveEvents / removeEvents: групповой сдвиг событий, clamp, drums/note/fx", () => {
   const base = createStudioProject()
   const baseSnap = clone(base)
-  const mel = clipById(base, "clip-11") // melody chorus @24, len 16
+  const mel = clipById(base, "clip-14") // melody chorus @24, len 16
   const evs = mel.events
   const len = mel.bars * 4
   const zeroIdxs = evs.map((e, i) => ({ e, i })).filter((x) => x.e.beat === 0).map((x) => x.i).slice(0, 2)
@@ -3444,117 +3475,117 @@ test("v2.6 planEventGroupMove / moveEvents / removeEvents: групповой с
   const zeroSet = new Set(zeroIdxs)
 
   // Планы: отрицательный clamp к 0 (minBeat=0 → 0), положительный clamp к концу.
-  assert.deepEqual(planEventGroupMove(base, "clip-11", zeroIdxs, -100), { deltaBeat: 0 })
+  assert.deepEqual(planEventGroupMove(base, "clip-14", zeroIdxs, -100), { deltaBeat: 0 })
   const maxEnd0 = Math.max(...zeroIdxs.map((i) => evs[i].beat + evs[i].dur))
   const upper0 = Math.floor((len - maxEnd0 + 1e-9) / 0.25) * 0.25
-  assert.deepEqual(planEventGroupMove(base, "clip-11", zeroIdxs, 100), { deltaBeat: upper0 })
+  assert.deepEqual(planEventGroupMove(base, "clip-14", zeroIdxs, 100), { deltaBeat: upper0 })
   assert.equal(upper0 > 0.5, true)
 
   // Чистый сдвиг +0.5 выбранных событий (остальные на месте), сортировка, edited, generatedEvents цел.
-  const moved = moveEvents(base, "clip-11", zeroIdxs, 0.5)
+  const moved = moveEvents(base, "clip-14", zeroIdxs, 0.5)
   assert.deepEqual(base, baseSnap, "moveEvents не мутирует вход")
   assertStudioProject(moved, "moveEvents note")
-  assert.equal(clipById(moved, "clip-11").edited, true)
-  assert.deepEqual(clipById(moved, "clip-11").generatedEvents, mel.generatedEvents, "generatedEvents не меняется")
+  assert.equal(clipById(moved, "clip-14").edited, true)
+  assert.deepEqual(clipById(moved, "clip-14").generatedEvents, mel.generatedEvents, "generatedEvents не меняется")
   const expected = evs.map((e, i) => (zeroSet.has(i) ? { ...e, beat: r3(e.beat + 0.5) } : e))
   expected.sort((a, b) => a.beat - b.beat)
-  assert.deepEqual(clipById(moved, "clip-11").events, expected, "сдвинуты только выбранные события; порядок по beat")
-  assert.deepEqual(compileStudioScore(moved).events.filter((e) => e.clipId === "clip-11").map((e) => e.beat), expected.map((e) => r3(24 + e.beat)))
-  assert.deepEqual(restoreClipEvents(moved, "clip-11"), base, "restore после moveEvents возвращает исходные события")
+  assert.deepEqual(clipById(moved, "clip-14").events, expected, "сдвинуты только выбранные события; порядок по beat")
+  assert.deepEqual(compileStudioScore(moved).events.filter((e) => e.clipId === "clip-14").map((e) => e.beat), expected.map((e) => r3(24 + e.beat)))
+  assert.deepEqual(restoreClipEvents(moved, "clip-14"), base, "restore после moveEvents возвращает исходные события")
   // Пустой/нулевой сдвиг → клон без изменений.
-  assert.deepEqual(moveEvents(base, "clip-11", zeroIdxs, 0), base)
-  assert.deepEqual(moveEvents(base, "clip-11", zeroIdxs, 0.1), base, "снэп 0.1 → 0 → без изменений")
-  assert.deepEqual(moveEvents(base, "clip-11", [], 5), base)
+  assert.deepEqual(moveEvents(base, "clip-14", zeroIdxs, 0), base)
+  assert.deepEqual(moveEvents(base, "clip-14", zeroIdxs, 0.1), base, "снэп 0.1 → 0 → без изменений")
+  assert.deepEqual(moveEvents(base, "clip-14", [], 5), base)
   assert.deepEqual(moveEvents(base, "nope", [0], 5), base)
-  assert.deepEqual(moveEvents(base, "clip-11", [999, -1, "abc"], 5), base)
+  assert.deepEqual(moveEvents(base, "clip-14", [999, -1, "abc"], 5), base)
 
   // Снэп 0.25: индекс с запасом по краям.
   const roomIdx = evs.findIndex((e) => e.beat >= 1 && e.beat + e.dur <= len - 1)
   assert.ok(roomIdx >= 0)
-  assert.equal(planEventGroupMove(base, "clip-11", [roomIdx], 0.26).deltaBeat, 0.25)
-  assert.equal(planEventGroupMove(base, "clip-11", [roomIdx], 0.12).deltaBeat, 0)
-  assert.equal(planEventGroupMove(base, "clip-11", [roomIdx], 0.4).deltaBeat, 0.5)
-  assert.equal(planEventGroupMove(base, "clip-11", [roomIdx], -0.26).deltaBeat, -0.25)
-  assert.equal(planEventGroupMove(base, "clip-11", [roomIdx], -0.12).deltaBeat, 0)
-  const movedSnap = moveEvents(base, "clip-11", [roomIdx], 0.25)
-  assert.ok(clipById(movedSnap, "clip-11").events.some((e) => e.beat === evs[roomIdx].beat + 0.25 && e.midi === evs[roomIdx].midi && e.dur === evs[roomIdx].dur && e.vel === evs[roomIdx].vel))
+  assert.equal(planEventGroupMove(base, "clip-14", [roomIdx], 0.26).deltaBeat, 0.25)
+  assert.equal(planEventGroupMove(base, "clip-14", [roomIdx], 0.12).deltaBeat, 0)
+  assert.equal(planEventGroupMove(base, "clip-14", [roomIdx], 0.4).deltaBeat, 0.5)
+  assert.equal(planEventGroupMove(base, "clip-14", [roomIdx], -0.26).deltaBeat, -0.25)
+  assert.equal(planEventGroupMove(base, "clip-14", [roomIdx], -0.12).deltaBeat, 0)
+  const movedSnap = moveEvents(base, "clip-14", [roomIdx], 0.25)
+  assert.ok(clipById(movedSnap, "clip-14").events.some((e) => e.beat === evs[roomIdx].beat + 0.25 && e.midi === evs[roomIdx].midi && e.dur === evs[roomIdx].dur && e.vel === evs[roomIdx].vel))
   // Кламп к концу: последние события, +100 → факт. сдвиг не выводит за len; повторный план = 0.
   const lastIdxs = evs.map((e, i) => ({ e, i })).sort((a, b) => b.e.beat - a.e.beat || b.i - a.i).slice(0, 2).map((x) => x.i)
   const lastMaxEnd = Math.max(...lastIdxs.map((i) => evs[i].beat + evs[i].dur))
   const lastMinBeat = Math.min(...lastIdxs.map((i) => evs[i].beat))
   const lastUpper = Math.max(0, Math.floor((len - lastMaxEnd + 1e-9) / 0.25) * 0.25)
-  assert.equal(planEventGroupMove(base, "clip-11", lastIdxs, 100).deltaBeat, lastUpper, "clamp к концу клипа")
+  assert.equal(planEventGroupMove(base, "clip-14", lastIdxs, 100).deltaBeat, lastUpper, "clamp к концу клипа")
   if (lastUpper > 0) {
-    const atEnd = moveEvents(base, "clip-11", lastIdxs, 100)
+    const atEnd = moveEvents(base, "clip-14", lastIdxs, 100)
     for (const i of lastIdxs) {
       const src = evs[i]
-      assert.ok(clipById(atEnd, "clip-11").events.some((e) => e.beat === r3(src.beat + lastUpper) && e.midi === src.midi && e.vel === src.vel && e.dur === src.dur), "событие у конца сдвинуто на фактический сдвиг")
+      assert.ok(clipById(atEnd, "clip-14").events.some((e) => e.beat === r3(src.beat + lastUpper) && e.midi === src.midi && e.vel === src.vel && e.dur === src.dur), "событие у конца сдвинуто на фактический сдвиг")
     }
-    for (const e of clipById(atEnd, "clip-11").events) assert.ok(e.beat + e.dur <= len + 1e-9, "события не выходят за клип")
+    for (const e of clipById(atEnd, "clip-14").events) assert.ok(e.beat + e.dur <= len + 1e-9, "события не выходят за клип")
   } else {
-    assert.deepEqual(moveEvents(base, "clip-11", lastIdxs, 100), base, "уже у конца — нулевой сдвиг")
+    assert.deepEqual(moveEvents(base, "clip-14", lastIdxs, 100), base, "уже у конца — нулевой сдвиг")
   }
-  const backPlan = planEventGroupMove(base, "clip-11", lastIdxs, -100)
+  const backPlan = planEventGroupMove(base, "clip-14", lastIdxs, -100)
   assert.equal(backPlan.deltaBeat, -lastMinBeat, "clamp к началу клипа")
 
   // Drums: окно 0.25; note/fx — ev.dur.
-  const drums = clipById(base, "clip-7")
+  const drums = clipById(base, "clip-9")
   const kickIdx = drums.events.findIndex((e) => e.beat === 4 && e.drum === "kick")
   assert.ok(kickIdx >= 0, "в drums-клипе есть kick на beat 4")
-  assert.equal(planEventGroupMove(base, "clip-7", [kickIdx], 0.25).deltaBeat, 0.25)
-  const drumMoved = moveEvents(base, "clip-7", [kickIdx], 0.25)
+  assert.equal(planEventGroupMove(base, "clip-9", [kickIdx], 0.25).deltaBeat, 0.25)
+  const drumMoved = moveEvents(base, "clip-9", [kickIdx], 0.25)
   assertStudioProject(drumMoved, "moveEvents drums")
-  assert.equal(clipById(drumMoved, "clip-7").edited, true)
-  assert.ok(!clipById(drumMoved, "clip-7").events.some((e) => e.beat === 4 && e.drum === "kick" && e.vel === drums.events[kickIdx].vel), "старое положение kick освободилось")
-  assert.ok(clipById(drumMoved, "clip-7").events.some((e) => e.beat === 4.25 && e.drum === "kick" && e.vel === drums.events[kickIdx].vel), "kick сдвинут на 0.25")
+  assert.equal(clipById(drumMoved, "clip-9").edited, true)
+  assert.ok(!clipById(drumMoved, "clip-9").events.some((e) => e.beat === 4 && e.drum === "kick" && e.vel === drums.events[kickIdx].vel), "старое положение kick освободилось")
+  assert.ok(clipById(drumMoved, "clip-9").events.some((e) => e.beat === 4.25 && e.drum === "kick" && e.vel === drums.events[kickIdx].vel), "kick сдвинут на 0.25")
   const drumLastIdx = drums.events.length - 1
   const drumLastBeat = drums.events[drumLastIdx].beat
   const drumUpper = Math.max(0, Math.floor((16 - (drumLastBeat + 0.25) + 1e-9) / 0.25) * 0.25)
-  assert.equal(planEventGroupMove(base, "clip-7", [drumLastIdx], 100).deltaBeat, drumUpper, "drums: окно 0.25 у конца")
-  assert.deepEqual(clipById(drumMoved, "clip-7").generatedEvents, drums.generatedEvents, "generatedEvents drums не меняется")
+  assert.equal(planEventGroupMove(base, "clip-9", [drumLastIdx], 100).deltaBeat, drumUpper, "drums: окно 0.25 у конца")
+  assert.deepEqual(clipById(drumMoved, "clip-9").generatedEvents, drums.generatedEvents, "generatedEvents drums не меняется")
   // Выбор последнего события и сдвиг вправо: конец окна ≤ 16.
   if (drumUpper > 0) {
-    const lastMoved = moveEvents(base, "clip-7", [drumLastIdx], 100)
-    const movedLast = clipById(lastMoved, "clip-7").events.find((e) => e.vel === drums.events[drumLastIdx].vel && e.drum === drums.events[drumLastIdx].drum && e.beat === r3(drumLastBeat + drumUpper))
+    const lastMoved = moveEvents(base, "clip-9", [drumLastIdx], 100)
+    const movedLast = clipById(lastMoved, "clip-9").events.find((e) => e.vel === drums.events[drumLastIdx].vel && e.drum === drums.events[drumLastIdx].drum && e.beat === r3(drumLastBeat + drumUpper))
     assert.ok(movedLast)
     assert.ok(movedLast.beat + 0.25 <= 16 + 1e-9)
   }
   // texture: длинный drone (dur = len) не двигается; chime с dur двигается, beat+dur ≤ len.
-  const tex = clipById(base, "clip-12")
+  const tex = clipById(base, "clip-16")
   const droneIdx = tex.events.findIndex((e) => e.fx === "drone")
   assert.ok(droneIdx >= 0)
-  assert.deepEqual(planEventGroupMove(base, "clip-12", [droneIdx], 1), { deltaBeat: 0 }, "drone на всю длину: сдвиг невозможен")
-  assert.deepEqual(moveEvents(base, "clip-12", [droneIdx], 1), base, "нулевой сдвиг → без изменений")
+  assert.deepEqual(planEventGroupMove(base, "clip-16", [droneIdx], 1), { deltaBeat: 0 }, "drone на всю длину: сдвиг невозможен")
+  assert.deepEqual(moveEvents(base, "clip-16", [droneIdx], 1), base, "нулевой сдвиг → без изменений")
   const chimeIdx = tex.events.findIndex((e) => e.fx === "chime" && e.beat >= 1 && e.beat + e.dur <= 16 - 1)
   assert.ok(chimeIdx >= 0)
-  assert.equal(planEventGroupMove(base, "clip-12", [chimeIdx], 0.25).deltaBeat, 0.25)
-  const texMoved = moveEvents(base, "clip-12", [chimeIdx], 0.25)
-  const movedChime = clipById(texMoved, "clip-12").events.find((e) => e.fx === "chime" && e.beat === r3(tex.events[chimeIdx].beat + 0.25) && e.dur === tex.events[chimeIdx].dur && e.midi === tex.events[chimeIdx].midi)
+  assert.equal(planEventGroupMove(base, "clip-16", [chimeIdx], 0.25).deltaBeat, 0.25)
+  const texMoved = moveEvents(base, "clip-16", [chimeIdx], 0.25)
+  const movedChime = clipById(texMoved, "clip-16").events.find((e) => e.fx === "chime" && e.beat === r3(tex.events[chimeIdx].beat + 0.25) && e.dur === tex.events[chimeIdx].dur && e.midi === tex.events[chimeIdx].midi)
   assert.ok(movedChime, "chime сдвинут на 0.25")
   assert.ok(movedChime.beat + movedChime.dur <= 16 + 1e-9, "chime не выходит за клип")
-  assert.equal(planEventGroupMove(base, "clip-12", [chimeIdx], -100).deltaBeat, -tex.events[chimeIdx].beat, "chime clamp к началу")
-  assert.equal(planEventGroupMove(base, "clip-12", [chimeIdx], 100).deltaBeat, Math.floor((16 - (tex.events[chimeIdx].beat + tex.events[chimeIdx].dur) + 1e-9) / 0.25) * 0.25, "chime clamp к концу по dur")
+  assert.equal(planEventGroupMove(base, "clip-16", [chimeIdx], -100).deltaBeat, -tex.events[chimeIdx].beat, "chime clamp к началу")
+  assert.equal(planEventGroupMove(base, "clip-16", [chimeIdx], 100).deltaBeat, Math.floor((16 - (tex.events[chimeIdx].beat + tex.events[chimeIdx].dur) + 1e-9) / 0.25) * 0.25, "chime clamp к концу по dur")
 
   // removeEvents: несколько индексов, дубликаты/мусор, edited, generatedEvents цел, restore.
-  const removed = removeEvents(base, "clip-11", [1, 3, 3, "bad", 999, -1])
+  const removed = removeEvents(base, "clip-14", [1, 3, 3, "bad", 999, -1])
   assert.deepEqual(base, baseSnap, "removeEvents не мутирует вход")
   assertStudioProject(removed, "removeEvents")
-  assert.deepEqual(clipById(removed, "clip-11").events, evs.filter((_, i) => i !== 1 && i !== 3))
-  assert.equal(clipById(removed, "clip-11").edited, true)
-  assert.deepEqual(clipById(removed, "clip-11").generatedEvents, mel.generatedEvents)
-  assert.deepEqual(restoreClipEvents(removed, "clip-11"), base, "restore после removeEvents возвращает исходные события")
+  assert.deepEqual(clipById(removed, "clip-14").events, evs.filter((_, i) => i !== 1 && i !== 3))
+  assert.equal(clipById(removed, "clip-14").edited, true)
+  assert.deepEqual(clipById(removed, "clip-14").generatedEvents, mel.generatedEvents)
+  assert.deepEqual(restoreClipEvents(removed, "clip-14"), base, "restore после removeEvents возвращает исходные события")
   for (const bad of [[], [999], ["abc"], [-1], null, undefined]) {
-    assert.deepEqual(removeEvents(base, "clip-11", bad), base, `removeEvents(${JSON.stringify(bad)}) → без изменений`)
+    assert.deepEqual(removeEvents(base, "clip-14", bad), base, `removeEvents(${JSON.stringify(bad)}) → без изменений`)
   }
   assert.deepEqual(removeEvents(base, "nope", [0]), base)
-  const allRemoved = removeEvents(base, "clip-11", evs.map((_, i) => i))
-  assert.deepEqual(clipById(allRemoved, "clip-11").events, [])
-  assert.equal(clipById(allRemoved, "clip-11").edited, true)
-  assert.deepEqual(restoreClipEvents(allRemoved, "clip-11"), base)
-  assert.deepEqual(removeEvents(removed, "clip-11", [999]), removed, "повторное удаление несуществующего индекса — без изменений")
-  assert.throws(() => planEventGroupMove(null, "clip-11", [0], 1), TypeError)
-  assert.throws(() => moveEvents(null, "clip-11", [0], 1), TypeError)
-  assert.throws(() => removeEvents(null, "clip-11", [0]), TypeError)
+  const allRemoved = removeEvents(base, "clip-14", evs.map((_, i) => i))
+  assert.deepEqual(clipById(allRemoved, "clip-14").events, [])
+  assert.equal(clipById(allRemoved, "clip-14").edited, true)
+  assert.deepEqual(restoreClipEvents(allRemoved, "clip-14"), base)
+  assert.deepEqual(removeEvents(removed, "clip-14", [999]), removed, "повторное удаление несуществующего индекса — без изменений")
+  assert.throws(() => planEventGroupMove(null, "clip-14", [0], 1), TypeError)
+  assert.throws(() => moveEvents(null, "clip-14", [0], 1), TypeError)
+  assert.throws(() => removeEvents(null, "clip-14", [0]), TypeError)
   assert.deepEqual(base, baseSnap, "вход не мутирован после всех операций")
 })
 
@@ -3719,9 +3750,9 @@ test("v2.8 вариативность: последовательности, б�
 
 test("v2.8 где применяется: create/build/reset через новый планировщик; дефолт/регрессия/детерминизм", () => {
   const base = createStudioProject()
-  // Дефолт (night/classic/4821/20) — та же классическая арка, что и раньше: 24 клипа, 575 событий, 20 тактов.
-  assert.equal(base.clips.length, 24)
-  assert.equal(compileStudioScore(base).events.length, 575)
+  // Дефолт (night/classic/4821/20) — прежняя классическая арка; v2.9: 32 клипа, 707 событий, 20 тактов.
+  assert.equal(base.clips.length, 32)
+  assert.equal(compileStudioScore(base).events.length, 707)
   assert.equal(base.bars, 20)
   assert.deepEqual(sectionGroups(base).map((g) => `${g.character}${g.bars}`), ["intro2", "verse4", "chorus4", "verse4", "chorus4", "outro2"])
   // buildBaseProject без bars → новый генератор target 20; с bars:20 — то же самое.
@@ -3778,4 +3809,126 @@ test("v2.8 где применяется: create/build/reset через новы
     assert.equal(p.form, form, `form ${form} сохраняется в проекте`)
     assertBaseInvariants(p, { target: 24, form, tag: `form ${form}` })
   }
+})
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.9: Перкуссия, Клавишные, Переходы/FX (9 дорожек)
+// ────────────────────────────────────────────────────────────────────────────
+
+const TRANSITION = ["riser", "impact", "reverse", "downlift"]
+
+test("v2.9: 9 дорожек — палитры, section pack 9, fx-переходы, микс и конвертации", () => {
+  const base = createStudioProject()
+  // Дефолт night: keys есть, perc нет; fx — 6 непустых клипов-переходов.
+  assert.ok(sectionGroups(base).every((g) => !g.tracks.includes("perc")), "night без perc")
+  assert.ok(sectionGroups(base).filter((g) => g.character === "chorus").every((g) => g.tracks.includes("keys")), "night chorus с keys")
+  const fxClips = base.clips.filter((c) => c.trackId === "fx")
+  assert.equal(fxClips.length, 6)
+  assert.ok(fxClips.every((c) => c.events.length > 0 && c.events.every((e) => e.kind === "fx" && TRANSITION.includes(e.fx))))
+
+  // Все 15 стилей: палитры perc/keys, ≤8 непрерывных слоёв в припеве, fx только с событиями, riser у конца build.
+  for (const style of Object.keys(STYLES)) {
+    const p = createStudioProject({ seed: 4821, style })
+    assert.ok(p.clips.every((c) => c.events.length > 0), `${style}: пустые клипы в основе`)
+    const percOk = TRACK_STYLES.perc.includes(style)
+    const keysOk = TRACK_STYLES.keys.includes(style)
+    const used = new Set(p.clips.map((c) => c.trackId))
+    assert.equal(used.has("perc"), percOk, `${style}: perc по палитре`)
+    assert.equal(used.has("keys"), keysOk, `${style}: keys по палитре`)
+    assert.ok(used.has("fx"), `${style}: fx есть`)
+    const groups = sectionGroups(p)
+    for (const g of groups.filter((x) => x.character === "chorus")) {
+      const cont = g.tracks.filter((t) => t !== "fx")
+      assert.equal(cont.length, 6 + (keysOk ? 1 : 0) + (percOk ? 1 : 0), `${style}: непрерывных слоёв в припеве`)
+      assert.ok(cont.length <= 8, `${style}: >8 одновременных слоёв`)
+      // impact — только на входе в припев (не после chorus→chorus); соседний припев без fx-клипа.
+      const prevChar = groups[groups.indexOf(g) - 1]?.character ?? null
+      assert.equal(g.tracks.includes("fx"), prevChar !== "chorus", `${style}: fx в припеве после ${prevChar}`)
+    }
+    for (const g of groups.filter((x) => x.character === "build")) {
+      const fx = p.clips.find((c) => c.startBeat === g.startBeat && c.trackId === "fx")
+      assert.ok(fx && fx.events.some((e) => e.fx === "riser"), `${style}: в build нет riser`)
+      for (const e of fx.events) assert.ok(Math.abs(e.beat + e.dur - g.bars * 4) < 1e-6, `${style}: riser не у конца build`)
+    }
+  }
+
+  // «Добавить секцию целиком»: 9 клипов, все непустые, nextClipId +9; в forest (без палитр) тоже.
+  for (const style of ["night", "forest", "battle"]) {
+    const p = setStyle(base, style)
+    const res = addGeneratedSection(p, { character: "chorus", bars: 4, seed: 777, startBeat: 80 })
+    assert.equal(res.clips.length, p.clips.length + 9)
+    assert.equal(res.nextClipId, p.nextClipId + 9)
+    const nine = res.clips.slice(-9)
+    assert.deepEqual(nine.map((c) => c.trackId), TRACK_IDS)
+    assert.ok(nine.every((c) => c.events.length > 0), `${style}: пустой клип в пакете`)
+  }
+  // Ручное добавление perc/keys/fx вне палитры (forest) — fallback-паттерны непустые.
+  const forest = createStudioProject({ style: "forest" })
+  for (const t of ["perc", "keys", "fx"]) {
+    const r = addGeneratedClip(forest, { trackId: t, character: "build", bars: 4, seed: 5, startBeat: 12 })
+    const clip = r.clips.at(-1)
+    assert.equal(clip.trackId, t)
+    assert.ok(clip.events.length > 0, `${t}: пустой fallback`)
+  }
+
+  // Микс: новые дорожки с defaultVolume; старый сохранённый микс без них получает дефолты.
+  const dm = defaultMix()
+  assert.deepEqual(Object.keys(dm.volumes).sort(), TRACK_IDS.slice().sort())
+  assert.equal(dm.volumes.perc, 0.58)
+  assert.equal(dm.volumes.keys, 0.64)
+  assert.equal(dm.volumes.fx, 0.62)
+  const oldMix = {
+    ...base,
+    mix: { volumes: { drums: 0.5, bass: 0.4, chords: 0.6, arp: 0.7, melody: 0.8, texture: 0.3 }, muted: ["bass"], solo: [], master: 0.9 },
+  }
+  const nm = normalizeStudioProject(oldMix)
+  assert.equal(nm.mix.volumes.perc, 0.58)
+  assert.equal(nm.mix.volumes.keys, 0.64)
+  assert.equal(nm.mix.volumes.fx, 0.62)
+  assert.equal(nm.mix.volumes.drums, 0.5)
+  assert.deepEqual(nm.mix.muted, ["bass"])
+
+  // Конвертации: drums↔perc, keys→arp, fx↔texture.
+  const drumsClip = base.clips.find((c) => c.trackId === "drums" && c.character === "chorus")
+  const toPerc = moveClip(base, drumsClip.id, { trackId: "perc", startBeat: drumsClip.startBeat })
+  const pc = clipById(toPerc, drumsClip.id)
+  assert.equal(pc.events.length, drumsClip.events.length)
+  assert.ok(pc.events.every((e) => e.kind === "drum" && PERC_KINDS.includes(e.drum) && e.dur === 0.25))
+  const toDrums = moveClip(toPerc, drumsClip.id, { trackId: "drums", startBeat: drumsClip.startBeat })
+  assert.ok(clipById(toDrums, drumsClip.id).events.every((e) => DRUM_KINDS.includes(e.drum)))
+  const keysClip = base.clips.find((c) => c.trackId === "keys" && c.character === "chorus")
+  const toArp = moveClip(base, keysClip.id, { trackId: "arp", startBeat: keysClip.startBeat })
+  assert.ok(clipById(toArp, keysClip.id).events.every((e) => e.kind === "note"))
+  const fxClip = base.clips.find((c) => c.trackId === "fx" && c.character === "chorus")
+  const toTex = moveClip(base, fxClip.id, { trackId: "texture", startBeat: fxClip.startBeat })
+  assert.ok(clipById(toTex, fxClip.id).events.every((e) => e.kind === "fx" && FX_KINDS.includes(e.fx)))
+  const texClip = base.clips.find((c) => c.trackId === "texture" && c.character === "chorus")
+  const toFx = moveClip(base, texClip.id, { trackId: "fx", startBeat: texClip.startBeat })
+  assert.ok(clipById(toFx, texClip.id).events.every((e) => e.kind === "fx" && FX_KINDS.includes(e.fx)))
+
+  // Ручные события: perc по умолчанию conga/dur .25; fx в build — riser.
+  let p = addGeneratedClip(base, { trackId: "perc", character: "chorus", bars: 2, seed: 1, startBeat: 20 })
+  const pid = p.clips.at(-1).id
+  const plen = p.clips.at(-1).events.length
+  p = addEvent(p, pid, {})
+  assert.equal(p.clips.find((c) => c.id === pid).events.length, plen + 1)
+  assert.ok(p.clips.find((c) => c.id === pid).events.some((e) => e.beat === 0 && e.drum === "conga" && e.dur === 0.25 && e.vel === 0.7))
+  let q = addGeneratedClip(base, { trackId: "fx", character: "build", bars: 2, seed: 1, startBeat: 20 })
+  const qid = q.clips.at(-1).id
+  q = addEvent(q, qid, {})
+  assert.ok(q.clips.find((c) => c.id === qid).events.some((e) => e.beat === 0 && e.fx === "riser" && e.dur === 1.5))
+  // Ручное keys: midi клампится в 48..88.
+  let k = addGeneratedClip(base, { trackId: "keys", character: "chorus", bars: 2, seed: 1, startBeat: 20 })
+  const kid = k.clips.at(-1).id
+  k = addEvent(k, kid, { beat: 1, midi: 200, dur: 0.5 })
+  const kadd = k.clips.find((c) => c.id === kid).events.filter((e) => e.beat === 1 && e.midi === 88)
+  assert.ok(kadd.length >= 1, "keys midi клампится к 88")
+
+  // v2.9: legacy-проект с riser/impact в texture остаётся валидным (normalize не удаляет).
+  const legacy = clone(base)
+  const tclip = legacy.clips.find((c) => c.trackId === "texture" && c.character === "chorus")
+  tclip.events.push({ kind: "fx", beat: 12.5, dur: 2, fx: "riser", vel: 0.4 })
+  tclip.events.sort((a, b) => a.beat - b.beat)
+  tclip.generatedEvents = clone(tclip.events)
+  assert.deepEqual(normalizeStudioProject(legacy), legacy, "legacy riser в texture остаётся валидным")
 })

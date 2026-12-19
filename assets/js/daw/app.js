@@ -300,7 +300,10 @@ function getClipData(trackId, sectionId) {
 
 const VIEW_HEIGHT = 42
 const DRUM_Y = { kick: 33, snare: 23, clap: 22, rim: 17, tom: 28, hat: 5, openhat: 5, shaker: 4, crash: 2 }
-const FX_Y = { air: 29, drone: 25, chime: 7, riser: 17, impact: 32 }
+// v2.9: второй ритмический слой (Перкуссия) — свои строки по PERC_KINDS.
+const PERC_Y = { conga: 32, bongo: 26, tambourine: 5, clave: 14, woodblock: 10 }
+// v2.9: FX-переходы (riser/impact/reverse/downlift) + атмосфера (air/chime/drone).
+const FX_Y = { air: 29, drone: 25, chime: 7, riser: 17, impact: 32, reverse: 11, downlift: 21 }
 
 /**
  * Рисует мини-паттерн клипа в SVG (viewBox 100 × 42, без сохранения пропорций).
@@ -369,10 +372,11 @@ function buildPatternSvg(events, bars, options = {}) {
     if (!ev || ev.kind !== "drum") continue
     const name = String(ev.drum || "")
     const x = clampPosition(ev.beat)
-    const y = DRUM_Y[name] === undefined ? 20 : DRUM_Y[name]
+    const y = PERC_Y[name] !== undefined ? PERC_Y[name] : DRUM_Y[name] === undefined ? 20 : DRUM_Y[name]
     const velocity = clamp(Number(ev.vel) || 0.7, 0, 1)
-    const height = name === "kick" ? 3.4 : name === "snare" || name === "clap" || name === "tom" ? 2.8 : 2.1
-    const width = name === "kick" ? 1.7 : name === "snare" || name === "clap" ? 1.4 : 1.15
+    const isPerc = PERC_Y[name] !== undefined
+    const height = name === "kick" || name === "conga" ? 3.4 : name === "snare" || name === "clap" || name === "tom" || name === "bongo" ? 2.8 : isPerc ? 2.2 : 2.1
+    const width = name === "kick" ? 1.7 : name === "snare" || name === "clap" ? 1.4 : name === "conga" ? 1.5 : name === "bongo" ? 1.3 : isPerc ? 1.15 : 1.15
     shapes.append(
       svgEl("rect", {
         "data-ev-index": String(index),
@@ -1040,7 +1044,7 @@ function applySoundingEvents(beat, section) {
       for (let index = 0; index < events.length; index += 1) {
         const ev = events[index]
         if (!ev) continue
-        const dur = track.id === "drums" ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
+        const dur = track.id === "drums" || track.id === "perc" ? 0.25 : Math.max(0.25, Number(ev.dur) || 0.25)
         const start = Number(ev.beat) || 0
         if (local >= start - 1e-9 && local < start + dur - 1e-9) pairs.push(`${track.id}:${section.id}:${index}`)
       }
