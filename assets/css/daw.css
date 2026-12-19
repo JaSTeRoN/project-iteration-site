@@ -3725,6 +3725,21 @@
   .daw-generator .daw-hint-wide { flex: 1 1 100%; order: 3; margin: 0; font-size: 0.76rem; line-height: 1.4; }
 }
 
+/* v2.8: подсказка выбранной формы в «Формуле» (9 форм, длинные hint) */
+.daw-f-form {
+  margin-top: 9px !important;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(160, 200, 255, 0.16);
+  overflow-wrap: anywhere;
+}
+
+/* Длинные названия форм (например, «Кинематографичная») переносятся, а не
+   распирают строку meta на узких экранах. */
+.daw-style-meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* --- v2.7: кнопка справки с подписью (как в «Песочнице») --- */
 .daw-seek-row .daw-btn-help {
   display: inline-flex;

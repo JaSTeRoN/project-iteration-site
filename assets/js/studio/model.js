@@ -599,16 +599,320 @@ function baseMiddleFor(form, k, seed, style, target) {
  * диапазонов SECTION_TYPES[type].energy по (seed, style, form, target, индекс).
  */
 function baseSectionsForTarget({ seed, style, form, target }) {
-  const k = Math.max(0, Math.round((target - 4) / 4))
-  const middle = baseMiddleFor(form, k, seed, style, target)
-  const types = ["intro", ...middle, "outro"]
-  return types.map((type, index) => {
-    const spec = SECTION_TYPES[type]
-    const isEdge = index === 0 || index === types.length - 1
-    const x = seeded01(`studio:base:energy:${seed}:${style}:${form}:${target}:${index}:${type}`)
-    const energy = Math.round(clamp(spec.energy[0] + x * (spec.energy[1] - spec.energy[0]), spec.energy[0], spec.energy[1]) * 1000) / 1000
-    return { id: `s${index}`, type, label: spec.label, bars: isEdge ? 2 : 4, energy }
-  })
+  return planBaseSectionsV28({ seed, style, form, target })
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.8: вариативный планировщик основ (9 форм, target 8..64)
+// ────────────────────────────────────────────────────────────────────────────
+
+function seededRandom(key) {
+  let t = hashString(key) >>> 0
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0
+    let r = Math.imul(t ^ (t >>> 15), 1 | t)
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Веса/правила серединных секций по формам (DFS-планировщик). */
+const BASE_FORM_PLAN = {
+  classic: { weights: { verse: 3, build: 2, chorus: 4, bridge: 2.3 }, longVC: 0.24, longBridge: 0.22, buildLong: 0.3, maxBridge: 2, minChorus: 1, bridgeRate: 0.9, firstTypes: ["verse", "build", "chorus"], bridgeAfter: ["verse", "build", "chorus"] },
+  wave: { weights: { verse: 3, build: 2.4, chorus: 4, bridge: 2.5 }, longVC: 0.25, longBridge: 0.3, buildLong: 0.35, maxBridge: 2, minChorus: 1, bridgeRate: 0.74, firstTypes: ["verse", "build", "chorus"], bridgeAfter: ["verse", "build", "chorus"] },
+  contrast: { weights: { verse: 2.5, build: 2, chorus: 4, bridge: 2.9 }, longVC: 0.28, longBridge: 0.3, buildLong: 0.3, maxBridge: 2, minChorus: 1, bridgeRate: 0.84, firstTypes: ["verse", "build", "chorus"], bridgeAfter: ["verse", "build", "chorus"] },
+  rondo: { weights: { verse: 2.6, build: 1.2, chorus: 5, bridge: 2.5 }, longVC: 0.2, longBridge: 0.22, buildLong: 0.2, maxBridge: 2, minChorus: (t) => (t >= 20 ? 3 : t >= 12 ? 2 : 1), noRepeatChorus: true, bridgeRate: 0.86, firstTypes: ["chorus", "verse", "build"], bridgeAfter: ["verse", "build", "chorus"] },
+  ballad: { weights: { verse: 4.2, build: 1.5, chorus: 3.2, bridge: 1.9 }, longVC: 0.64, longBridge: 0.55, buildLong: 0.3, maxBridge: 2, minChorus: 1, needLong: (t) => t >= 20, bridgeRate: 0.76, firstTypes: ["verse"], bridgeAfter: ["verse", "build", "chorus"] },
+  cinematic: { weights: { verse: 2.4, build: 2, chorus: 3.8, bridge: 2.9 }, longVC: 0.64, longBridge: 0.6, buildLong: 0.4, maxBridge: 2, minChorus: 1, needLong: (t) => t >= 20, bridgeRate: 0.88, firstTypes: ["verse", "build", "chorus"], bridgeAfter: ["verse", "build", "chorus"] },
+  loop: { weights: { verse: 3.6, build: 1.1, chorus: 4, bridge: 2.3 }, longVC: 0, longBridge: 0, buildLong: 0.25, maxBridge: 2, minChorus: 1, bridgeRate: 0.5, firstTypes: ["verse", "chorus"], bridgeAfter: ["verse", "build", "chorus"] },
+  anthem: { weights: { verse: 1.8, build: 2.2, chorus: 5.2, bridge: 2 }, longVC: 0.52, longBridge: 0.3, buildLong: 0.35, maxBridge: 2, minChorus: (t) => (t >= 16 ? 2 : 1), needBuild: (t) => t >= 16, needLong: (t) => t >= 24, bridgeRate: 0.74, firstTypes: ["verse", "build", "chorus"], bridgeAfter: ["chorus"] },
+}
+
+/** Веса краёв (intro/outro/холодный старт/открытый финал) по формам. */
+const BASE_EDGE_PROFILES = {
+  classic: { cold: 0.1, atmoIntro: 0.38, longIntro: 0.34, quietOutro: 0.38, fullOutro: 0.28, finalOutro: 0.14, openEnd: 0.2, longOutro: 0.32 },
+  wave: { cold: 0.1, atmoIntro: 0.4, longIntro: 0.3, quietOutro: 0.34, fullOutro: 0.3, finalOutro: 0.16, openEnd: 0.22, longOutro: 0.3 },
+  contrast: { cold: 0.18, atmoIntro: 0.4, longIntro: 0.28, quietOutro: 0.28, fullOutro: 0.28, finalOutro: 0.18, openEnd: 0.26, longOutro: 0.28 },
+  rondo: { cold: 0.17, atmoIntro: 0.4, longIntro: 0.25, quietOutro: 0.28, fullOutro: 0.28, finalOutro: 0.18, openEnd: 0.26, longOutro: 0.24 },
+  ballad: { cold: 0.05, atmoIntro: 0.32, longIntro: 0.55, quietOutro: 0.42, fullOutro: 0.3, finalOutro: 0.16, openEnd: 0.18, longOutro: 0.55 },
+  cinematic: { cold: 0.06, atmoIntro: 0.45, longIntro: 0.62, quietOutro: 0.22, fullOutro: 0.32, finalOutro: 0.3, openEnd: 0.14, longOutro: 0.62 },
+  loop: { cold: 0.2, atmoIntro: 0.3, longIntro: 0.12, quietOutro: 0.34, fullOutro: 0.2, finalOutro: 0.1, openEnd: 0.3, longOutro: 0.12 },
+  anthem: { cold: 0.16, atmoIntro: 0.36, longIntro: 0.24, quietOutro: 0.2, fullOutro: 0.3, finalOutro: 0.26, openEnd: 0.24, longOutro: 0.24 },
+}
+const BASE_ARC_FORMS = ["classic", "wave", "contrast", "rondo", "ballad", "cinematic", "loop", "anthem"]
+
+function middleUnitOptions(type, loop, allowLongLoop) {
+  if (type === "build") return [1, 2]
+  if (loop) return allowLongLoop ? [1, 2, 4] : [1, 2]
+  return [2, 4]
+}
+
+function middleUnitWeight(type, u, cfg, loop, allowLongLoop) {
+  if (type === "build") {
+    const p = cfg.buildLong ?? 0.3
+    return u === 1 ? 1 - p : p
+  }
+  if (loop) {
+    if (u === 1) return 0.5
+    if (u === 2) return allowLongLoop ? 0.32 : 0.5
+    return 0.24
+  }
+  const p = type === "bridge" ? (cfg.longBridge ?? 0.25) : (cfg.longVC ?? 0.22)
+  return u === 4 ? p : 1 - p
+}
+
+/**
+ * Середина основы: последовательность секций (units = 2-тактовые единицы),
+ * сумма units = units. Правила: последняя секция — chorus; build всегда
+ * ведёт в chorus; bridge не первый, не последний, не подряд, ≤2; после
+ * bridge — verse/build/chorus (в гимне — chorus); rondo — ≥3 припева и
+ * припевы не подряд; ballad/cinematic — длинная секция; anthem — build и
+ * ≥2 припева. DFS с взвешенным случайным порядком и memo — детерминирован.
+ */
+function planBaseMiddle({ form, target, units, coldStart, maxSections, rng }) {
+  const cfg = BASE_FORM_PLAN[form] || BASE_FORM_PLAN.classic
+  const loop = form === "loop"
+  const allowLongLoop = loop && target > 48
+  const maxBridge = cfg.maxBridge ?? 2
+  const minChorus = typeof cfg.minChorus === "function" ? cfg.minChorus(target) : cfg.minChorus ?? 1
+  const needLong = typeof cfg.needLong === "function" ? cfg.needLong(target) : Boolean(cfg.needLong)
+  const needBuild = typeof cfg.needBuild === "function" ? cfg.needBuild(target) : Boolean(cfg.needBuild)
+  const bridgeMinUnits = middleUnitOptions("bridge", loop, allowLongLoop)[0]
+  const bridgeRequired = target >= (loop ? 16 : 20) && rng() < (cfg.bridgeRate ?? 0.7)
+  const bridgeAfter = cfg.bridgeAfter || ["verse", "build", "chorus"]
+  const minChorusUnits = middleUnitOptions("chorus", loop, allowLongLoop)[0]
+  const failed = new Set()
+  const seq = []
+
+  const candidatesFor = (remaining, prevType, bridgeCount, seqLen) => {
+    let types
+    if (prevType === "build") types = ["chorus"]
+    else if (prevType === "bridge") types = bridgeAfter.slice()
+    else if (seqLen === 0) types = (coldStart ? ["verse", "chorus"] : (cfg.firstTypes || ["verse", "build", "chorus"])).slice()
+    else types = ["verse", "build", "chorus", "bridge"]
+    if (seqLen === 0) types = types.filter((t) => t !== "bridge")
+    const out = []
+    for (const t of types) {
+      if (t === "bridge" && (seqLen === 0 || bridgeCount >= maxBridge)) continue
+      if (t === "chorus" && cfg.noRepeatChorus && prevType === "chorus") continue
+      for (const u of middleUnitOptions(t, loop, allowLongLoop)) {
+        if (u > remaining) continue
+        const w = middleUnitWeight(t, u, cfg, loop, allowLongLoop)
+        if (!(w > 0)) continue
+        out.push({ type: t, units: u, w })
+      }
+    }
+    return out
+  }
+
+  const dfs = (remaining, prevType, bridgeCount, chorusCount, hasLong, hasBuild, hasBridge, seqLen) => {
+    if (remaining === 0) {
+      if (!seq.length || seq[seq.length - 1].type !== "chorus") return false
+      if (chorusCount < minChorus) return false
+      if (needLong && !hasLong) return false
+      if (needBuild && !hasBuild) return false
+      if (bridgeRequired && !hasBridge) return false
+      return true
+    }
+    if (remaining < 0 || seqLen >= maxSections) return false
+    const stateKey = `${remaining}|${prevType || ""}|${bridgeCount}|${Math.min(chorusCount, minChorus)}|${hasLong ? 1 : 0}|${hasBuild ? 1 : 0}|${hasBridge ? 1 : 0}|${seqLen}`
+    if (failed.has(stateKey)) return false
+    const options = candidatesFor(remaining, prevType, bridgeCount, seqLen)
+    for (const o of options) o.order = -Math.log(Math.max(1e-9, rng())) / o.w
+    options.sort((a, b) => a.order - b.order)
+    for (const o of options) {
+      const rem2 = remaining - o.units
+      if (rem2 === 0 && o.type !== "chorus") continue
+      if (rem2 > 0 && rem2 < minChorusUnits) continue
+      if (o.type === "build" && (rem2 < minChorusUnits || (!loop && rem2 === 3))) continue
+      if (o.type === "bridge" && bridgeAfter.length === 1 && bridgeAfter[0] === "chorus" && !loop && rem2 === 3) continue
+      if (o.type === "chorus" && cfg.noRepeatChorus && prevType === "chorus") continue
+      if (chorusCount < minChorus) {
+        const addChorus = o.type === "chorus" ? 1 : 0
+        if (chorusCount + addChorus + Math.floor(rem2 / minChorusUnits) < minChorus) continue
+      }
+      if (needLong && !hasLong && o.units !== 4 && rem2 < 4) continue
+      if (needBuild && !hasBuild && o.type !== "build" && rem2 < 1 + minChorusUnits) continue
+      if (bridgeRequired && !hasBridge && o.type !== "bridge") {
+        const need = bridgeMinUnits + minChorusUnits
+        if (prevType === "build" ? rem2 < minChorusUnits + need : rem2 < need) continue
+      }
+      seq.push({ type: o.type, units: o.units })
+      const ok = dfs(
+        rem2,
+        o.type,
+        bridgeCount + (o.type === "bridge" ? 1 : 0),
+        chorusCount + (o.type === "chorus" ? 1 : 0),
+        hasLong || o.units === 4,
+        hasBuild || o.type === "build",
+        hasBridge || o.type === "bridge",
+        seqLen + 1
+      )
+      if (ok) return true
+      seq.pop()
+    }
+    failed.add(stateKey)
+    return false
+  }
+
+  return dfs(units, null, 0, 0, false, false, false, 0) ? seq.map((s) => ({ type: s.type, units: s.units })) : null
+}
+
+const energyIn = (rng, lo, hi) => Math.round(clamp(lo + rng() * (hi - lo), lo, hi) * 1000) / 1000
+function introEnergy(mode, rng) {
+  if (mode === "atmo") return energyIn(rng, 0.4, 0.48)
+  if (rng() < 0.22) return energyIn(rng, 0.18, 0.195)
+  return energyIn(rng, 0.22, 0.34)
+}
+function outroEnergy(mode, rng) {
+  if (mode === "full") return energyIn(rng, 0.55, 0.68)
+  if (mode === "final") return energyIn(rng, 0.72, 0.8)
+  if (rng() < 0.22) return energyIn(rng, 0.18, 0.195)
+  return energyIn(rng, 0.22, 0.34)
+}
+function bodyEnergy(type, rng) {
+  const r = SECTION_TYPES[type].energy
+  return energyIn(rng, r[0], r[1])
+}
+
+function makeBaseSections(list) {
+  return list.map((item, index) => ({
+    id: `s${index}`,
+    type: item.type,
+    label: SECTION_TYPES[item.type].label,
+    bars: item.bars,
+    energy: item.energy,
+  }))
+}
+
+function legacyClassicSections(seed) {
+  const rng = seededRandom(`studio:base:legacy-classic-energy:${seed}`)
+  const types = [["intro", 2], ["verse", 4], ["chorus", 4], ["verse", 4], ["chorus", 4], ["outro", 2]]
+  return makeBaseSections(types.map(([type, bars]) => ({ type, bars, energy: bodyEnergy(type, rng) })))
+}
+
+function planBaseEdges({ arcForm, target, rng }) {
+  const profile = BASE_EDGE_PROFILES[arcForm] || BASE_EDGE_PROFILES.classic
+  const units = target / 2
+  const tryEdges = (e) => {
+    const intro = e.cold ? null : { type: "intro", bars: e.introBars, mode: e.introMode }
+    const outro = e.open ? null : { type: "outro", bars: e.outroBars, mode: e.outroMode }
+    const iu = intro ? intro.bars / 2 : 0
+    const ou = outro ? outro.bars / 2 : 0
+    const M = units - iu - ou
+    if (M < 1) return null
+    const maxSections = 12 - (intro ? 1 : 0) - (outro ? 1 : 0)
+    const middle = planBaseMiddle({ form: arcForm, target, units: M, coldStart: !intro, maxSections, rng })
+    if (!middle) return null
+    return { intro, outro, middle }
+  }
+  // Предпочтительные края по профилю формы (детерминированно от rng).
+  const cold = rng() < (profile.cold ?? 0.15)
+  let introBars = 0
+  let introMode = null
+  if (!cold) {
+    const atmo = rng() < (profile.atmoIntro ?? 0.36)
+    introBars = rng() < (profile.longIntro ?? 0.3) ? 4 : 2
+    introMode = atmo ? "atmo" : "quiet"
+  }
+  const e = { cold, introBars, introMode, open: false, outroBars: 0, outroMode: null }
+  if (rng() < (profile.openEnd ?? 0.2)) {
+    e.open = true
+  } else {
+    const r = rng()
+    const wQ = profile.quietOutro ?? 0.35
+    const wF = profile.fullOutro ?? 0.28
+    const wFin = profile.finalOutro ?? 0.15
+    const total = wQ + wF + wFin
+    e.outroMode = r * total < wQ ? "quiet" : r * total < wQ + wF ? "full" : "final"
+    e.outroBars = rng() < (profile.longOutro ?? 0.3) ? 4 : 2
+  }
+  let chosen = tryEdges(e)
+  if (chosen) return chosen
+  const fallbacks = [
+    { cold: false, introBars: 2, introMode: "quiet", open: false, outroBars: 2, outroMode: "quiet" },
+    { cold: false, introBars: 2, introMode: "atmo", open: false, outroBars: 2, outroMode: "quiet" },
+    { cold: true, open: false, outroBars: 2, outroMode: "quiet" },
+    { cold: false, introBars: 2, introMode: "quiet", open: true },
+    { cold: true, open: true },
+    { cold: false, introBars: 4, introMode: "atmo", open: false, outroBars: 2, outroMode: "quiet" },
+    { cold: false, introBars: 2, introMode: "quiet", open: false, outroBars: 4, outroMode: "full" },
+    { cold: false, introBars: 4, introMode: "atmo", open: false, outroBars: 4, outroMode: "final" },
+    { cold: true, open: false, outroBars: 4, outroMode: "final" },
+    { cold: false, introBars: 2, introMode: "atmo", open: true },
+    { cold: true, open: false, outroBars: 2, outroMode: "full" },
+    { cold: false, introBars: 4, introMode: "quiet", open: true },
+  ]
+  for (const fb of fallbacks) {
+    chosen = tryEdges(fb)
+    if (chosen) return chosen
+  }
+  return null
+}
+
+function planBaseSectionsV28({ seed, style, form, target }) {
+  const keyBase = `${seed}:${style}:${form}:${target}`
+  const arcForm = form === "random" ? BASE_ARC_FORMS[Math.floor(seeded01(`studio:base:random-arc:${keyBase}`) * BASE_ARC_FORMS.length) % BASE_ARC_FORMS.length] : form
+  const rng = seededRandom(`studio:base:plan:${keyBase}`)
+
+  // Минимальная основа 4 такта (clamp 0→4): только chorus; в петле — verse+chorus.
+  if (target <= 4) {
+    const spec = arcForm === "loop" ? [["verse", 2], ["chorus", 2]] : [["chorus", 4]]
+    return makeBaseSections(spec.map(([type, bars]) => ({ type, bars, energy: bodyEnergy(type, rng) })))
+  }
+
+  // 8 тактов: короткие арки (loop — 2-тактовые мотивы; contrast/anthem — холодный старт).
+  if (target === 8) {
+    let spec
+    if (arcForm === "loop") spec = [["intro", 2, "quiet"], ["verse", 2], ["chorus", 2], ["outro", 2, "quiet"]]
+    else if (arcForm === "contrast" || arcForm === "anthem") spec = [["verse", 4], ["chorus", 4]]
+    else spec = [["intro", 2, "quiet"], ["chorus", 4], ["outro", 2, "quiet"]]
+    return makeBaseSections(
+      spec.map(([type, bars, mode]) => ({
+        type,
+        bars,
+        energy: type === "intro" ? introEnergy(mode || "quiet", rng) : type === "outro" ? outroEnergy(mode || "quiet", rng) : bodyEnergy(type, rng),
+      }))
+    )
+  }
+
+  // Одна из вариаций классики на 20 тактов — тихая арка без бриджа
+  // (intro2 → verse4 → chorus4 → verse4 → chorus4 → outro2): ~20% сидов.
+  if (form === "classic" && target === 20 && Math.floor(seeded01(`studio:base:legacy-classic:${seed}:${target}`) * 5) === 3) {
+    return legacyClassicSections(seed)
+  }
+
+  const chosen = planBaseEdges({ arcForm, target, rng })
+  if (!chosen) {
+    // Крайний детерминированный fallback: холодный старт + открытый финал, минимальная арка.
+    const units = target / 2
+    const inner = Math.max(1, units - 1)
+    const seq = []
+    let left = inner
+    while (left > 0) {
+      if (left === 1) {
+        seq.push({ type: "chorus", units: 1 })
+        left = 0
+      } else if (left <= 4) {
+        seq.push({ type: "chorus", units: Math.min(4, left === 3 ? 2 : left) })
+        left -= Math.min(4, left === 3 ? 2 : left)
+        if (left === 1) {
+          seq.unshift({ type: "verse", units: 1 })
+          left = 0
+        }
+      } else {
+        seq.push({ type: "verse", units: 4 })
+        left -= 4
+      }
+    }
+    return makeBaseSections(seq.map((s) => ({ type: s.type, bars: s.units * 2, energy: bodyEnergy(s.type, rng) })))
+  }
+
+  const list = []
+  if (chosen.intro) list.push({ type: "intro", bars: chosen.intro.bars, energy: introEnergy(chosen.intro.mode, rng) })
+  for (const m of chosen.middle) list.push({ type: m.type, bars: m.units * 2, energy: bodyEnergy(m.type, rng) })
+  if (chosen.outro) list.push({ type: "outro", bars: chosen.outro.bars, energy: outroEnergy(chosen.outro.mode, rng) })
+  return makeBaseSections(list)
 }
 
 /**
@@ -694,7 +998,7 @@ export function createStudioProject(opts = {}) {
   const style = STYLES[styleId]
   const seed = normalizeSeed(o.seed, DEFAULT_SEED)
   const formId = FORMS[o.form] ? o.form : style.form
-  return composeBase({ seed, style: styleId, form: formId, mix: getDawMix(null), customTimbre: null })
+  return composeBaseForBars({ seed, style: styleId, form: formId, mix: getDawMix(null), target: 20, customTimbre: null })
 }
 
 /**
@@ -719,10 +1023,14 @@ export function buildBaseProject(project, options = {}) {
   const formId = FORMS[o.form] ? o.form : fallbackForm
   const target = baseBarsTarget(o.bars)
   const customTimbre = normalizeCustomTimbre(project.customTimbre)
-  if (target !== null) {
-    return composeBaseForBars({ seed, style: styleId, form: formId, mix: getDawMix(project), target, customTimbre })
-  }
-  return composeBase({ seed, style: styleId, form: formId, mix: getDawMix(project), customTimbre })
+  return composeBaseForBars({
+    seed,
+    style: styleId,
+    form: formId,
+    mix: getDawMix(project),
+    target: target !== null ? target : 20,
+    customTimbre,
+  })
 }
 
 /**
@@ -753,7 +1061,7 @@ export function resetStudioProject(project) {
   // основа берётся от baseStyle (style = customTimbre.baseStyle).
   const customTimbre = normalizeCustomTimbre(project.customTimbre)
   const currentStyle = customTimbre ? customTimbre.baseStyle : STYLES[project.style] ? project.style : "night"
-  return composeBase({ seed: DEFAULT_SEED, style: currentStyle, form: "classic", mix: getDawMix(project), customTimbre })
+  return composeBaseForBars({ seed: DEFAULT_SEED, style: currentStyle, form: "classic", mix: getDawMix(project), target: 20, customTimbre })
 }
 
 // ────────────────────────────────────────────────────────────────────────────

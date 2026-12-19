@@ -597,6 +597,7 @@ function cacheDom() {
   dom.baseSeedDice = byId("st-base-seed-dice")
   dom.baseBars = byId("st-base-bars")
   dom.baseForm = byId("st-base-form")
+  dom.baseFormNote = byId("st-base-form-note")
   dom.buildBase = byId("st-build-base")
   dom.clearClips = byId("st-clear-clips")
   dom.reset = byId("st-reset")
@@ -1950,6 +1951,43 @@ function syncBaseBarsControl(projectBars) {
   }
 }
 
+/** Текущая арка проекта по клипам: уникальные (startBeat, bars, character) → подписи секций. */
+function projectArcText(project) {
+  const clips = project && Array.isArray(project.clips) ? project.clips : []
+  if (!clips.length) return "пока пусто"
+  const seen = new Map()
+  clips.forEach((clip, order) => {
+    if (!clip) return
+    const startBeat = Number(clip.startBeat) || 0
+    const bars = Number(clip.bars) || 0
+    const character = String(clip.character || "")
+    const key = `${startBeat}|${bars}|${character}`
+    if (!seen.has(key)) seen.set(key, { startBeat, bars, character, order })
+  })
+  return Array.from(seen.values())
+    .sort((a, b) => a.startBeat - b.startBeat || a.bars - b.bars || a.order - b.order)
+    .map((item) => (SECTION_TYPES[item.character] && SECTION_TYPES[item.character].label) || SECTION_LABELS[item.character] || item.character || "секция")
+    .join(" → ")
+}
+
+/**
+ * v2.8: строка под «Формой основы» — hint выбранной формы + текущая арка проекта.
+ * При смене формы до сборки показываем hint новой формы и арку текущего проекта;
+ * после «Собрать основу»/сброса/загрузки арка уже соответствует новой форме.
+ */
+function renderBaseFormNote(projectMaybe) {
+  if (!dom.baseFormNote) return
+  const project = projectMaybe || state.project
+  const selectedId = state.baseForm && FORMS[state.baseForm] ? state.baseForm : (project && FORMS[project.form] ? project.form : "classic")
+  const form = FORMS[selectedId] || {}
+  const hint = form.hint || ""
+  const arc = projectArcText(project)
+  const text = `${hint ? hint + " " : ""}Сейчас: ${arc}.`
+  if (dom.baseFormNote.textContent !== text) dom.baseFormNote.textContent = text
+  dom.baseFormNote.dataset.form = selectedId
+  dom.baseFormNote.dataset.arc = arc
+}
+
 function renderBaseControls() {
   const project = state.project
   if (!project) return
@@ -1985,6 +2023,7 @@ function renderBaseControls() {
   if (dom.baseSeed) dom.baseSeed.value = String(state.baseSeed)
   if (dom.baseForm) dom.baseForm.value = FORMS[state.baseForm] ? state.baseForm : "classic"
   syncBaseBarsControl(project.bars)
+  renderBaseFormNote(project)
   if (dom.barsCount) {
     dom.barsCount.textContent = `${project.bars} ${barsWord(project.bars)}`
     dom.barsCount.dataset.bars = String(project.bars)
@@ -3359,6 +3398,8 @@ function handleBaseBarsChange(raw) {
 function handleBaseFormChange() {
   const value = dom.baseForm ? dom.baseForm.value : state.baseForm
   if (FORMS[value]) state.baseForm = value
+  // hint новой формы + текущая арка проекта (обновится после «Собрать основу»)
+  renderBaseFormNote()
 }
 
 function handleBuildBase() {
@@ -6716,6 +6757,12 @@ function buildStaticControls() {
     Object.entries(FORMS).map(([id, form]) => [id, form.label]),
     state.baseForm,
   )
+  if (dom.baseForm) {
+    const formNames = Object.values(FORMS).map((form) => form.label).join(", ")
+    dom.baseForm.setAttribute("aria-label", `Форма основы: ${formNames}`)
+    dom.baseForm.title = `Форма основы: ${formNames}`
+  }
+  renderBaseFormNote()
   fillSelect(
     dom.genTrack,
     TRACKS.map((track) => [track.id, track.label]),

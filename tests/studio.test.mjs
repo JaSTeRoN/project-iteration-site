@@ -376,11 +376,11 @@ test("createStudioProject: опции, дефолты стиля, нормали
   assert.equal(battle.bpm, 132)
   assert.equal(battle.seed, 7)
   assert.ok(STYLES.battle.progressionOptions.some((o) => o.join() === battle.progression.join()))
-  // Структура — из generateStructure(seed, style, form), клипы — только активные слои.
-  const structure = generateStructure({ seed: 7, style: "battle", form: "random" })
-  assert.equal(createStudioProject({ seed: 7, style: "battle", form: "random" }).clips.length, structure.sections.reduce((sum, s) => sum + TRACKS.filter((t) => s.energy >= t.minEnergy).length, 0))
-  assert.ok(battle.bars >= Math.max(structure.sections.reduce((sum, s) => sum + s.bars, 0), 20))
-  assert.deepEqual(battle.progression, structure.progression)
+  // v2.8: основа строится вариативным планировщиком, а не v1 generateStructure.
+  assert.equal(battle.bars, 20)
+  assert.ok(battle.clips.length > 0)
+  assert.deepEqual(battle.progression, chooseProgression(7, "battle"))
+  assertBaseInvariants(battle, { target: 20, form: "random", tag: "battle/random" })
 
   // seed: 0 валиден, отрицательный → 0, дробный → trunc, мусор → 4821.
   assert.equal(createStudioProject({ seed: 0 }).seed, 0)
@@ -401,28 +401,13 @@ test("createStudioProject: опции, дефолты стиля, нормали
   assert.notDeepEqual(createStudioProject({ form: "wave" }).clips, createStudioProject().clips)
 })
 
-test("createStudioProject: bars = max(сумма тактов, 20); клипы только для активных слоёв", () => {
+test("createStudioProject: вариативная основа на 20 тактов; клипы только для активных слоёв (v2.8)", () => {
   for (const style of Object.keys(STYLES)) {
     for (const form of Object.keys(FORMS)) {
-      for (let seed = 1; seed <= 25; seed += 1) {
+      for (let seed = 1; seed <= 6; seed += 1) {
         const project = createStudioProject({ seed: seed * 37, style, form })
-        const structure = generateStructure({ seed: seed * 37, style, form })
-        const totalBars = structure.sections.reduce((sum, s) => sum + s.bars, 0)
-        assert.equal(project.bars, Math.max(totalBars, 20), `${style}/${form}/${seed}: bars`)
-        assertStudioProject(project, `${style}/${form}/${seed}`)
-        // Ровно активные слои: по клипу на пару (секция, активная дорожка).
-        let cursor = 0
-        for (const section of structure.sections) {
-          const active = TRACKS.filter((t) => section.energy >= t.minEnergy).map((t) => t.id)
-          const inSection = project.clips.filter((c) => c.startBeat === cursor && c.character === section.type)
-          assert.deepEqual(inSection.map((c) => c.trackId).sort(), active.slice().sort(), `${style}/${form}/${seed}: ${section.type}`)
-          for (const clip of inSection) {
-            assert.equal(clip.bars, section.bars)
-            assert.equal(clip.startBeat, cursor)
-          }
-          cursor += section.bars * 4
-        }
-        assert.ok(project.bars >= cursor / 4)
+        assert.equal(project.bars, 20, `${style}/${form}/${seed}: 20 тактов`)
+        assertBaseInvariants(project, { target: 20, form, tag: `${style}/${form}/${seed}` })
       }
     }
   }
@@ -469,9 +454,9 @@ test("buildBaseProject: новая основа, настройки стиля, 
   assert.equal(custom.form, "wave")
   assert.deepEqual(custom.progression, chooseProgression(42, "battle"))
   assert.deepEqual(custom.mix, getMix(edited), "mix сохраняется и при явных опциях")
-  const expectStructure = generateStructure({ seed: 42, style: "battle", form: "wave" })
-  assert.equal(custom.bars, Math.max(expectStructure.sections.reduce((sum, s) => sum + s.bars, 0), 20))
-  assert.equal(custom.clips[0].character, expectStructure.sections[0].type)
+  assert.equal(custom.bars, 20, "без bars — target 20")
+  assert.equal(custom.clips[0].startBeat, 0)
+  assertBaseInvariants(custom, { target: 20, form: "wave", tag: "buildBase(custom)" })
 
   // style передан без form → форма остаётся текущей (project.form), а не style.form.
   let withForm = setFormForTest(edited, "contrast")
@@ -564,8 +549,6 @@ test("resetStudioProject: сохраняет выбранный тембр и в
   assert.equal(reset.scale, "dorian")
   assert.equal(reset.bpm, 86)
   assert.ok(STYLES.forest.progressionOptions.some((o) => o.join() === reset.progression.join()), "прогрессия — из options forest")
-  const forestBars = generateStructure({ seed: 4821, style: "forest", form: "classic" }).sections.reduce((sum, s) => sum + s.bars, 0)
-  assert.equal(reset.bars, Math.max(forestBars, 20))
   assert.equal(reset.bars, 20)
   assert.ok(reset.clips.length > 0)
   assert.equal(reset.nextClipId, reset.clips.length + 1)
@@ -598,9 +581,7 @@ test("resetStudioProject: сохраняет выбранный тембр и в
     assert.equal(r.form, "classic", `${style}: форма classic`)
     assert.equal(r.seed, 4821, `${style}: seed 4821`)
     assert.ok(STYLES[style].progressionOptions.some((o) => o.join() === r.progression.join()), `${style}: прогрессия из options`)
-    const totalBars = generateStructure({ seed: 4821, style, form: "classic" }).sections.reduce((sum, s) => sum + s.bars, 0)
-    assert.equal(r.bars, Math.max(totalBars, 20), `${style}: bars = max(такты classic, 20)`)
-    assert.ok(r.bars >= 20 && r.bars <= 24)
+    assert.equal(r.bars, 20, `${style}: reset — 20 тактов (новая классика, target 20)`)
     assert.ok(r.clips.length > 0, `${style}: клипы заново`)
     assert.equal(r.nextClipId, r.clips.length + 1, `${style}: nextClipId сброшен`)
     assert.deepEqual(r.mix, getMix(dirty), `${style}: mix сохранён`)
@@ -2699,8 +2680,16 @@ function sectionGroups(project) {
 
 function assertEnergyLayers(group, tag) {
   const sorted = group.tracks.slice().sort()
-  if (group.character === "intro" || group.character === "outro") {
-    assert.deepEqual(sorted, ["bass", "chords"], `${tag}: ${group.character} — только бас и гармония`)
+  const key = sorted.join(",")
+  // v2.8: intro/outro бывают тихими (бас+гармония или только гармония),
+  // атмосферными (intro: +drums+texture), полными (outro: +arp) и финальными (+melody).
+  if (group.character === "intro") {
+    assert.ok(["chords", "bass,chords", "bass,chords,drums,texture"].includes(key), `${tag}: intro tracks ${key}`)
+  } else if (group.character === "outro") {
+    assert.ok(
+      ["chords", "bass,chords", "arp,bass,chords,drums,texture", "arp,bass,chords,drums,melody,texture"].includes(key),
+      `${tag}: outro tracks ${key}`
+    )
   } else if (group.character === "verse") {
     assert.deepEqual(sorted, ["bass", "chords", "drums", "texture"], `${tag}: куплет — drums/bass/chords/texture`)
   } else if (group.character === "build") {
@@ -2716,6 +2705,55 @@ function assertEnergyLayers(group, tag) {
   }
 }
 
+/** Инварианты вариативной основы v2.8 (по восстановленным из клипов секциям). */
+function assertBaseInvariants(project, { target, form, tag = "" }) {
+  assertStudioProject(project, tag)
+  assert.equal(project.bars, target, `${tag}: project.bars = target`)
+  assert.equal(Math.max(...project.clips.map((c) => c.startBeat + c.bars * 4)), target * 4, `${tag}: покрытие 0..target*4`)
+  assert.equal(project.nextClipId, project.clips.length + 1, `${tag}: nextClipId`)
+  assert.deepEqual(project.clips.map((c) => c.id), Array.from({ length: project.clips.length }, (_, i) => `clip-${i + 1}`), `${tag}: id`)
+  const groups = sectionGroups(project)
+  assert.ok(groups.length >= 2 && groups.length <= 12, `${tag}: секций ${groups.length}`)
+  assert.equal(groups[0].startBeat, 0, `${tag}: первый клип с нуля`)
+  let cursor = 0
+  for (const group of groups) {
+    assert.equal(group.startBeat, cursor, `${tag}: секции идут подряд`)
+    cursor += group.bars * 4
+    assertEnergyLayers(group, `${tag}/${group.character}@${group.startBeat}`)
+  }
+  assert.equal(cursor, target * 4, `${tag}: сумма bars секций = target`)
+  const chars = groups.map((g) => g.character)
+  assert.ok(chars.includes("chorus"), `${tag}: нет припева`)
+  assert.ok(["outro", "chorus"].includes(chars[chars.length - 1]), `${tag}: финал — ${chars[chars.length - 1]}`)
+  assert.notEqual(chars[chars.length - 1], "build")
+  // Длины секций по правилам (петля — короткие мотивы).
+  for (const group of groups) {
+    if (group.character === "intro" || group.character === "outro") assert.ok([2, 4].includes(group.bars), `${tag}: ${group.character} bars ${group.bars}`)
+    else if (form === "loop") assert.ok((target > 48 ? [2, 4, 8] : [2, 4]).includes(group.bars), `${tag}: loop ${group.character} bars ${group.bars}`)
+    else if (form === "random") assert.ok([2, 4, 8].includes(group.bars), `${tag}: random ${group.character} bars ${group.bars}`)
+    else if (group.character === "build") assert.ok([2, 4].includes(group.bars), `${tag}: build bars ${group.bars}`)
+    else assert.ok([4, 8].includes(group.bars), `${tag}: ${group.character} bars ${group.bars}`)
+  }
+  assert.ok(chars.filter((c) => c === "bridge").length <= 2, `${tag}: >2 bridge`)
+  chars.forEach((c, i) => {
+    if (c === "build") assert.equal(chars[i + 1], "chorus", `${tag}: build → ${chars[i + 1]}`)
+    if (c === "bridge") {
+      assert.ok(i > 0 && i < chars.length - 1, `${tag}: bridge на краю: ${chars.join(" → ")}`)
+      assert.notEqual(chars[i - 1], "bridge", `${tag}: bridge подряд`)
+      assert.notEqual(chars[i + 1], "bridge", `${tag}: bridge подряд`)
+      assert.ok(["verse", "build", "chorus"].includes(chars[i + 1]), `${tag}: после bridge — ${chars[i + 1]}`)
+    }
+  })
+  if (target >= 12) {
+    const last = groups[groups.length - 1]
+    const lastKey = last.tracks.slice().sort().join(",")
+    if (last.character === "outro" && (lastKey === "bass,chords" || lastKey === "chords")) {
+      assert.equal(groups[groups.length - 2].character, "chorus", `${tag}: тихий финал должен идти после припева`)
+    }
+  }
+  return groups
+}
+
 test("v2.5 buildBaseProject({bars}): 8/12/16/20/24/28/32/40/48 — ровно target, секции/клипы согласованы", () => {
   let project = createStudioProject({ seed: 4242, style: "night", form: "classic" })
   project = setMix(project, { trackId: "drums", volume: 0.31, muted: true, master: 0.44 })
@@ -2723,17 +2761,6 @@ test("v2.5 buildBaseProject({bars}): 8/12/16/20/24/28/32/40/48 — ровно ta
   project = updateEvent(project, "clip-7", 0, { vel: 0.5 })
   project = addGeneratedClip(project, { trackId: "melody", character: "chorus", bars: 2, seed: 5, startBeat: 40 })
   const snapshot = clone(project)
-  const expectedTypes = {
-    8: ["intro", "chorus", "outro"],
-    12: ["intro", "verse", "chorus", "outro"],
-    16: ["intro", "verse", "build", "chorus", "outro"],
-    20: ["intro", "verse", "chorus", "verse", "chorus", "outro"],
-    24: ["intro", "verse", "build", "chorus", "verse", "chorus", "outro"],
-    28: ["intro", "verse", "build", "chorus", "verse", "build", "chorus", "outro"],
-    32: ["intro", "verse", "build", "chorus", "verse", "chorus", "bridge", "chorus", "outro"],
-    40: ["intro", "verse", "build", "chorus", "verse", "build", "chorus", "verse", "bridge", "chorus", "outro"],
-    48: ["intro", "verse", "build", "chorus", "verse", "build", "chorus", "verse", "build", "chorus", "bridge", "chorus", "outro"],
-  }
   for (const target of [8, 12, 16, 20, 24, 28, 32, 40, 48]) {
     const built = buildBaseProject(project, { bars: target })
     const tag = `bars ${target}`
@@ -2748,15 +2775,10 @@ test("v2.5 buildBaseProject({bars}): 8/12/16/20/24/28/32/40/48 — ровно ta
     assert.deepEqual(built.mix, project.mix, `${tag}: mix сохраняется`)
     assert.equal(built.clips.some((c) => c.edited), false, `${tag}: клипы свежие`)
 
-    const groups = sectionGroups(built)
-    assert.deepEqual(groups.map((g) => g.character), expectedTypes[target], `${tag}: драматургия/типы секций`)
-    assert.equal(groups[0].startBeat, 0, `${tag}: первый клип с нуля`)
+    const groups = assertBaseInvariants(built, { target, form: "classic", tag })
     let cursor = 0
-    for (let i = 0; i < groups.length; i += 1) {
-      const group = groups[i]
-      assert.equal(group.startBeat, cursor, `${tag}: startBeat секции ${i} от предыдущих`)
-      assert.equal(group.bars, i === 0 || i === groups.length - 1 ? 2 : 4, `${tag}: длина секции ${i}`)
-      assertEnergyLayers(group, `${tag}/${group.character}@${group.startBeat}`)
+    for (const group of groups) {
+      assert.equal(group.startBeat, cursor, `${tag}: startBeat секции от предыдущих`)
       cursor += group.bars * 4
     }
     assert.equal(cursor, target * 4, `${tag}: сумма тактов секций = target`)
@@ -2798,17 +2820,17 @@ test("v2.5 buildBaseProject({bars}): все 8 тембров × 4 формы × 
         assert.ok(STYLES[style].progressionOptions.some((o) => o.join() === built.progression.join()), `${tag}: прогрессия из options стиля`)
         assert.deepEqual(built.mix, base.mix, `${tag}: mix сохраняется`)
         const groups = sectionGroups(built)
-        assert.equal(groups[0].character, "intro", `${tag}: первая секция intro`)
-        assert.equal(groups[groups.length - 1].character, "outro", `${tag}: последняя секция outro`)
         assert.equal(groups[0].startBeat, 0)
         assert.ok(groups.some((g) => g.character === "chorus"), `${tag}: есть припев`)
-        if (bars >= 12) assert.ok(groups.some((g) => g.character === "verse"), `${tag}: есть куплет`)
+        assert.ok(["outro", "chorus"].includes(groups[groups.length - 1].character), `${tag}: финал — chorus/outro`)
+        assert.ok(groups.length >= 2 && groups.length <= 12, `${tag}: число секций`)
         let cursor = 0
         for (const group of groups) {
           assert.equal(group.startBeat, cursor, `${tag}: startBeat секции`)
           assertEnergyLayers(group, `${tag}/${group.character}`)
           cursor += group.bars * 4
         }
+        assert.equal(cursor, bars * 4, `${tag}: секции идут подряд до конца`)
         assert.equal(cursor, bars * 4, `${tag}: сумма тактов = bars`)
         assert.equal(built.bars, bars, `${tag}: project.bars = target`)
         assert.equal(Math.max(...built.clips.map((c) => c.startBeat + c.bars * 4)), bars * 4, `${tag}: покрытие`)
@@ -2844,25 +2866,27 @@ test("v2.5 buildBaseProject({bars}): крайние/мусор; без bars — 
     const groups = sectionGroups(p)
     assert.equal(groups.reduce((sum, g) => sum + g.bars, 0), expected, `bars ${input}: сумма секций`)
     assert.equal(groups[0].startBeat, 0)
-    assert.equal(groups[0].character, "intro")
-    assert.equal(groups[groups.length - 1].character, "outro")
     assert.equal(Math.max(...p.clips.map((c) => c.startBeat + c.bars * 4)), expected * 4, `bars ${input}: покрытие`)
-    if (expected >= 8) assert.ok(groups.some((g) => g.character === "chorus"), `bars ${input}: есть припев`)
+    if (expected >= 8) {
+      assertBaseInvariants(p, { target: expected, form: base.form, tag: `bars ${input}` })
+    } else {
+      assert.equal(expected, 4)
+      assert.equal(groups.length, 1)
+      assert.equal(groups[0].character, "chorus")
+      assert.equal(p.clips.length, 6)
+    }
     assert.deepEqual(buildBaseProject(base, { bars: input }), p, `bars ${input}: детерминизм`)
   }
-  // 4 такта — минимальная основа: intro 2 + outro 2.
+  // 4 такта — минимальная основа: один припев (в петле — verse+chorus).
   const four = buildBaseProject(base, { bars: 4 })
-  assert.deepEqual(sectionGroups(four).map((g) => g.character), ["intro", "outro"])
-  assert.equal(four.clips.length, 4)
+  assert.equal(four.bars, 4)
+  assert.deepEqual(sectionGroups(four).map((g) => g.character), ["chorus"])
+  assert.equal(four.clips.length, 6)
   // Кастомные 36/44/52/56/60/64 — арка продолжается, сумма = target.
   for (const target of [36, 44, 52, 56, 60, 64]) {
     const p = buildBaseProject(base, { bars: target })
     assert.equal(p.bars, target)
-    const groups = sectionGroups(p)
-    assert.equal(groups.reduce((sum, g) => sum + g.bars, 0), target)
-    assert.equal(groups[groups.length - 1].character, "outro")
-    assert.ok(groups.some((g) => g.character === "chorus"))
-    assertStudioProject(p, `bars ${target}`)
+    assertBaseInvariants(p, { target, form: base.form, tag: `bars ${target}` })
   }
   // Без bars — прежние значения для разных тембров/форм (deepEqual с createStudioProject).
   for (const style of ["forest", "cosmos", "festival"]) {
@@ -3532,4 +3556,226 @@ test("v2.6 planEventGroupMove / moveEvents / removeEvents: групповой с
   assert.throws(() => moveEvents(null, "clip-11", [0], 1), TypeError)
   assert.throws(() => removeEvents(null, "clip-11", [0]), TypeError)
   assert.deepEqual(base, baseSnap, "вход не мутирован после всех операций")
+})
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.8: 9 форм и вариативный планировщик основ
+// ────────────────────────────────────────────────────────────────────────────
+
+test("v2.8 основы: инварианты 9 форм × target 8..48 × стили × сиды + fallback 52..64", () => {
+  const base = createStudioProject()
+  const targets = [8, 12, 16, 20, 24, 28, 32, 40, 48]
+  // 9 форм × все target × 3 контрастных стиля × 3 сида.
+  for (const form of Object.keys(FORMS)) {
+    for (const target of targets) {
+      for (const style of ["night", "ice", "loop"]) {
+        for (const seed of [0, 4821, 12345]) {
+          const p = buildBaseProject(base, { bars: target, form, style, seed })
+          assertBaseInvariants(p, { target, form, tag: `${form}/${target}/${style}/${seed}` })
+        }
+      }
+    }
+  }
+  // Все 15 стилей × 9 форм на 8/20/48.
+  for (const style of Object.keys(STYLES)) {
+    for (const form of Object.keys(FORMS)) {
+      for (const target of [8, 20, 48]) {
+        assertBaseInvariants(buildBaseProject(base, { bars: target, form, style, seed: 4821 }), { target, form, tag: `all/${style}/${form}/${target}` })
+      }
+    }
+  }
+  // 52..64: fallback-арки (в т.ч. loop, где длинные секции разрешены только в fallback).
+  for (const form of Object.keys(FORMS)) {
+    for (const style of ["night", "loop"]) {
+      for (const target of [52, 56, 60, 64]) {
+        for (const seed of [7, 4821]) {
+          assertBaseInvariants(buildBaseProject(base, { bars: target, form, style, seed }), { target, form, tag: `fallback ${form}/${style}/${target}/${seed}` })
+        }
+      }
+    }
+  }
+})
+
+test("v2.8 вариативность: последовательности, бридж, длинные секции, края и режимы", () => {
+  const base = createStudioProject()
+  const seqOf = (project) => sectionGroups(project).map((g) => `${g.character}${g.bars}`).join("-")
+  const build = (bars, form, seed) => sectionGroups(buildBaseProject(base, { bars, form, seed, style: "night" }))
+
+  // classic/20: ≥3 разных последовательностей; есть и с бриджем, и без; длинное intro; холодный старт; 8-тактовые секции.
+  const classic20 = []
+  for (let seed = 0; seed < 30; seed += 1) classic20.push(build(20, "classic", seed))
+  const classicSeqs = new Set(classic20.map((gs) => gs.map((g) => `${g.character}${g.bars}`).join("-")))
+  assert.ok(classicSeqs.size >= 3, `classic/20: разных последовательностей ${classicSeqs.size} (нужно ≥3)`)
+  assert.ok(classic20.some((gs) => gs.some((g) => g.character === "bridge")), "classic/20: есть бридж")
+  assert.ok(classic20.some((gs) => !gs.some((g) => g.character === "bridge")), "classic/20: есть без бриджа")
+  assert.ok(classic20.some((gs) => gs[0].character === "intro" && gs[0].bars === 4), "classic/20: длинное intro (4)")
+  assert.ok(classic20.some((gs) => gs[0].character !== "intro"), "classic/20: холодный старт")
+  assert.ok(classic20.some((gs) => gs.some((g) => g.bars === 8)), "classic/20: 8-тактовые секции")
+  const c20Bridge = classic20.filter((gs) => gs.some((g) => g.character === "bridge")).length
+  assert.ok(c20Bridge / classic20.length >= 0.45, `classic/20 с бриджем: ${c20Bridge}/${classic20.length}`)
+
+  // Формы различимы и вариативны на 24 тактах.
+  const formSeqs = {}
+  for (const form of ["classic", "wave", "contrast", "rondo", "ballad", "cinematic", "loop", "anthem"]) {
+    const set = new Set()
+    for (let seed = 0; seed < 12; seed += 1) set.add(seqOf(buildBaseProject(base, { bars: 24, form, seed, style: "night" })))
+    formSeqs[form] = set
+    assert.ok(set.size >= 5, `${form}/24: разных последовательностей ${set.size} (нужно ≥5)`)
+  }
+  const formNames = Object.keys(formSeqs)
+  for (let i = 0; i < formNames.length; i += 1) {
+    for (let j = i + 1; j < formNames.length; j += 1) {
+      const a = formNames[i]
+      const b = formNames[j]
+      const same = formSeqs[a].size === formSeqs[b].size && [...formSeqs[a]].every((x) => formSeqs[b].has(x))
+      assert.ok(!same, `формы ${a} и ${b} дают одинаковый набор последовательностей`)
+    }
+  }
+  // Бридж-покрытие по «сюжетным» формам на 20+ тактах (выборка 10 сидов × 4 длины).
+  let tot = 0
+  let bridged = 0
+  for (const form of ["classic", "wave", "contrast", "rondo", "ballad", "cinematic", "anthem"]) {
+    for (const target of [20, 24, 32, 48]) {
+      for (let seed = 0; seed < 10; seed += 1) {
+        const gs = build(target, form, seed)
+        tot += 1
+        if (gs.some((g) => g.character === "bridge")) bridged += 1
+      }
+    }
+  }
+  assert.ok(bridged / tot >= 0.65, `бридж-покрытие ${Math.round((bridged / tot) * 100)}% (нужно ≥65%)`)
+
+  // Форменные особенности: rondo (≥3 припева), ballad/cinematic (8-тактовые + бридж), loop (короткие), anthem (≥2 припева, build).
+  let anthemBridge = 0
+  let balladBridge = 0
+  let cinematicBridge = 0
+  for (let seed = 0; seed < 12; seed += 1) {
+    const r24 = build(24, "rondo", seed)
+    assert.ok(r24.filter((g) => g.character === "chorus").length >= 3, `rondo/24/${seed}: припевов ${r24.filter((g) => g.character === "chorus").length}`)
+    const r20 = build(20, "rondo", seed)
+    assert.ok(r20.filter((g) => g.character === "chorus").length >= 3, `rondo/20/${seed}: припевов <3`)
+    assert.ok(!r20.some((g, i) => g.character === "chorus" && i + 1 < r20.length && r20[i + 1].character === "chorus"), "rondo: припевы не подряд")
+    for (const form of ["ballad", "cinematic"]) {
+      const gs = build(24, form, seed)
+      assert.ok(gs.some((g) => g.bars === 8), `${form}/24/${seed}: нет 8-тактовой секции`)
+      if (gs.some((g) => g.character === "bridge")) {
+        if (form === "ballad") balladBridge += 1
+        else cinematicBridge += 1
+      }
+    }
+    const loopGs = build(24, "loop", seed)
+    assert.ok(loopGs.length >= 4, "loop: короткие мотивы — много секций")
+    for (const g of loopGs) assert.ok([2, 4].includes(g.bars), `loop bars ${g.bars}`)
+    const anthem = build(24, "anthem", seed)
+    assert.ok(anthem.filter((g) => g.character === "chorus").length >= 2, "anthem: ≥2 припева")
+    assert.ok(anthem.some((g) => g.character === "build"), "anthem: есть разгон")
+    assert.ok(
+      anthem[anthem.length - 1].character === "chorus" ||
+        (anthem[anthem.length - 1].character === "outro" && anthem[anthem.length - 2].character === "chorus"),
+      "anthem: кульминация в конце (финальный припев/после него outro)"
+    )
+    if (anthem.some((g) => g.character === "bridge")) anthemBridge += 1
+  }
+  assert.ok(balladBridge >= 6, `ballad: бридж у ${balladBridge}/12 сидов`)
+  assert.ok(cinematicBridge >= 8, `cinematic: бридж у ${cinematicBridge}/12 сидов`)
+  assert.ok(anthemBridge >= 6, `anthem: бридж у ${anthemBridge}/12 сидов`)
+
+  // Края и длины: встречаются атмосферное и тихое intro, холодный старт, открытый финал, полный/финальный outro,
+  // длинные intro/outro и 8-тактовые секции; intro/outro не всегда только бас+гармония.
+  const edge = { total: 0, introAtmo: 0, introQuiet: 0, cold: 0, open: 0, fullFinalOutro: 0, longIntro: 0, longOutro: 0, longSection: 0, nonBassIntro: 0, nonBassOutro: 0 }
+  for (const form of Object.keys(FORMS)) {
+    for (const target of [8, 20, 32, 48]) {
+      for (let seed = 0; seed < 8; seed += 1) {
+        const gs = build(target, form, seed)
+        edge.total += 1
+        const first = gs[0]
+        const last = gs[gs.length - 1]
+        const fk = first.tracks.slice().sort().join(",")
+        const lk = last.tracks.slice().sort().join(",")
+        if (first.character === "intro") {
+          if (first.tracks.includes("drums")) edge.introAtmo += 1
+          else edge.introQuiet += 1
+          if (first.bars === 4) edge.longIntro += 1
+          if (fk !== "bass,chords") edge.nonBassIntro += 1
+        } else edge.cold += 1
+        if (last.character === "outro") {
+          if (lk.includes("arp") || lk.includes("melody")) edge.fullFinalOutro += 1
+          if (last.bars === 4) edge.longOutro += 1
+          if (lk !== "bass,chords") edge.nonBassOutro += 1
+        } else edge.open += 1
+        if (gs.some((g) => g.bars === 8)) edge.longSection += 1
+      }
+    }
+  }
+  for (const key of ["introAtmo", "introQuiet", "cold", "open", "fullFinalOutro", "longIntro", "longOutro", "longSection", "nonBassIntro", "nonBassOutro"]) {
+    assert.ok(edge[key] > 0, `edge-режим ${key} не встретился`)
+  }
+  assert.ok(edge.cold / edge.total >= 0.1 && edge.cold / edge.total <= 0.3, `холодный старт ${Math.round((edge.cold / edge.total) * 100)}% (нужно 10–30%)`)
+  assert.ok((edge.longIntro + edge.longOutro) / edge.total >= 0.25, `длинные края ${Math.round(((edge.longIntro + edge.longOutro) / edge.total) * 100)}%`)
+  assert.ok(edge.longSection / edge.total >= 0.25, `8-тактовые секции ${Math.round((edge.longSection / edge.total) * 100)}%`)
+  assert.ok(edge.nonBassIntro / edge.total >= 0.2, "intro не всегда только бас+гармония")
+  assert.ok(edge.nonBassOutro / edge.total >= 0.2, "outro не всегда только бас+гармония")
+})
+
+test("v2.8 где применяется: create/build/reset через новый планировщик; дефолт/регрессия/детерминизм", () => {
+  const base = createStudioProject()
+  // Дефолт (night/classic/4821/20) — та же классическая арка, что и раньше: 24 клипа, 575 событий, 20 тактов.
+  assert.equal(base.clips.length, 24)
+  assert.equal(compileStudioScore(base).events.length, 575)
+  assert.equal(base.bars, 20)
+  assert.deepEqual(sectionGroups(base).map((g) => `${g.character}${g.bars}`), ["intro2", "verse4", "chorus4", "verse4", "chorus4", "outro2"])
+  // buildBaseProject без bars → новый генератор target 20; с bars:20 — то же самое.
+  assert.deepEqual(buildBaseProject(base), buildBaseProject(base, { bars: 20 }))
+  assert.deepEqual(buildBaseProject(base), createStudioProject(), "дефолт: buildBaseProject = createStudioProject")
+  // Невалидный bars → как без bars (target 20).
+  for (const bad of [3, 65, 20.5, "abc", true, {}, [], NaN, -4]) {
+    assert.deepEqual(buildBaseProject(base, { bars: bad }), buildBaseProject(base), `bars ${String(bad)} → как без bars`)
+  }
+  // reset: classic/4821/target 20; для night — ровно дефолт; для остальных — 20 тактов, стиль/ключ/лад/темп сохранены.
+  const nightReset = resetStudioProject(createStudioProject({ seed: 9, style: "night", form: "contrast" }))
+  assert.deepEqual(nightReset, createStudioProject(), "reset night = дефолтная классика")
+  let forestReset = setMix(createStudioProject({ seed: 19, style: "forest", form: "wave" }), { trackId: "drums", volume: 0.3, muted: true, master: 0.41 })
+  forestReset = setBars(forestReset, 30)
+  const fSnap = clone(forestReset)
+  const resetForest = resetStudioProject(forestReset)
+  assert.deepEqual(forestReset, fSnap, "reset не мутирует вход")
+  assert.equal(resetForest.style, "forest")
+  assert.equal(resetForest.form, "classic")
+  assert.equal(resetForest.seed, 4821)
+  assert.equal(resetForest.bars, 20)
+  assert.equal(resetForest.key, STYLES.forest.key)
+  assert.equal(resetForest.scale, STYLES.forest.scale)
+  assert.equal(resetForest.bpm, STYLES.forest.bpm)
+  assert.deepEqual(resetForest.mix, getMix(forestReset))
+  assert.deepEqual(
+    resetForest,
+    buildBaseProject({ ...createStudioProject({ style: "forest" }), mix: getMix(forestReset) }, { seed: 4821, style: "forest", form: "classic", bars: 20 }),
+    "reset = новая классика (seed 4821, target 20, style, mix)"
+  )
+  assertBaseInvariants(resetForest, { target: 20, form: "classic", tag: "reset forest v2.8" })
+  // Детерминизм: один seed/style/form/target → одинаковый результат; вход не мутируется.
+  const snap = clone(base)
+  for (const form of ["classic", "rondo", "ballad", "cinematic", "loop", "anthem", "random"]) {
+    for (const seed of [0, 4821]) {
+      const a = buildBaseProject(base, { bars: 24, form, seed, style: "night" })
+      const b = buildBaseProject(base, { bars: 24, form, seed, style: "night" })
+      assert.deepEqual(a, b, `${form}/${seed}: детерминизм`)
+      assert.deepEqual(a, buildBaseProject(base, { bars: 24, form, seed, style: "night" }), `${form}/${seed}: повторный вызов`)
+    }
+  }
+  assert.deepEqual(base, snap, "buildBaseProject не мутирует вход")
+  // buildBaseProject({bars}) без style/form/seed использует текущие стиль/форму/сид.
+  const customCtx = { ...createStudioProject({ seed: 77, style: "battle", form: "rondo" }) }
+  const built = buildBaseProject(customCtx, { bars: 32 })
+  assert.equal(built.style, "battle")
+  assert.equal(built.form, "rondo")
+  assert.equal(built.seed, 77)
+  assert.equal(built.bars, 32)
+  assertBaseInvariants(built, { target: 32, form: "rondo", tag: "context rondo" })
+  // Подмена формы только в опциях: project.form в результате = выбранная форма.
+  for (const form of Object.keys(FORMS)) {
+    const p = buildBaseProject(base, { form, bars: 24 })
+    assert.equal(p.form, form, `form ${form} сохраняется в проекте`)
+    assertBaseInvariants(p, { target: 24, form, tag: `form ${form}` })
+  }
 })

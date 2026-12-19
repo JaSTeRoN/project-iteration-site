@@ -2019,6 +2019,16 @@ function renderFormula() {
       ]),
     )
   }
+  // v2.8: подсказка выбранной формы (из FORMS[form].hint — теперь 9 форм).
+  const currentForm = state.project ? FORMS[state.project.form] : null
+  if (currentForm && currentForm.hint) {
+    fragment.append(
+      el("p", { class: "daw-f-note daw-f-form", attrs: { "data-insp": "form-hint" } }, [
+        el("strong", { text: `Форма «${currentForm.label}»: ` }),
+        currentForm.hint,
+      ]),
+    )
+  }
   dom.formula.replaceChildren(fragment)
 }
 

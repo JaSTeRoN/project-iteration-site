@@ -3797,3 +3797,23 @@ body.studio-page,
     max-width: 180px;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* v2.8: подсказка выбранной формы и текущая арка под base-form         */
+/* ------------------------------------------------------------------ */
+
+.studio-base-form-note {
+  display: block;
+  margin-top: 1px;
+  color: var(--daw-dim);
+  font-size: 0.7rem;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1280px) {
+  .studio-base-form-note {
+    font-size: 0.69rem;
+    line-height: 1.4;
+  }
+}

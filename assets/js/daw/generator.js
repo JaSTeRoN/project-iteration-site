@@ -320,6 +320,26 @@ export const FORMS = {
     label: "Контраст",
     hint: "Тихие и громкие части чередуются: после припева снова становится просторно.",
   },
+  rondo: {
+    label: "Рондо",
+    hint: "Рефрен-припев возвращается после эпизодов: A–B–A–C–A… — припев звучит не меньше трёх раз.",
+  },
+  ballad: {
+    label: "Баллада",
+    hint: "Неторопливые длинные фразы: тихий куплет → разгон → припев, бридж и большая кульминация ближе к финалу.",
+  },
+  cinematic: {
+    label: "Кинематографичная",
+    hint: "Сюита-арка: длинное вступление, темы по 8 тактов, контрастный бридж, нарастание и финальный припев-кульминация.",
+  },
+  loop: {
+    label: "Петля",
+    hint: "Короткие мотивы и повторы: петли наслаиваются, удобно для минимализма и танцевальных основ.",
+  },
+  anthem: {
+    label: "Гимн",
+    hint: "Быстрый выход на большой припев: куплет → разгон → припев, повторный припев и бридж перед финальной кульминацией.",
+  },
   random: {
     label: "Случайная",
     hint: "Секции выбирает цепь Маркова: каждый раз новый маршрут длиной 5–8 секций.",
@@ -465,7 +485,7 @@ function fitOctave(midi, lo, hi) {
 // ────────────────────────────────────────────────────────────────────────────
 
 /** Шаблоны форм. Массив — допустимые последовательности типов секций. */
-const FORM_TEMPLATES = {
+export const FORM_TEMPLATES = {
   classic: [
     ["intro", "verse", "build", "chorus", "verse", "chorus", "outro"],
     ["intro", "verse", "chorus", "verse", "chorus", "outro"],
@@ -492,6 +512,34 @@ const FORM_TEMPLATES = {
     ["intro", "bridge", "verse", "build", "chorus", "chorus", "outro"],
     ["intro", "verse", "chorus", "bridge", "outro"],
     ["intro", "bridge", "verse", "chorus", "outro"],
+  ],
+  rondo: [
+    ["intro", "chorus", "verse", "chorus", "bridge", "chorus", "outro"],
+    ["intro", "chorus", "verse", "chorus", "build", "chorus", "outro"],
+    ["intro", "chorus", "bridge", "chorus", "verse", "chorus", "outro"],
+    ["intro", "chorus", "verse", "chorus", "bridge", "build", "chorus", "outro"],
+  ],
+  ballad: [
+    ["intro", "verse", "build", "chorus", "bridge", "verse", "chorus", "outro"],
+    ["intro", "verse", "chorus", "verse", "bridge", "chorus", "outro"],
+    ["intro", "verse", "build", "chorus", "bridge", "chorus", "outro"],
+  ],
+  cinematic: [
+    ["intro", "verse", "build", "chorus", "bridge", "build", "chorus", "outro"],
+    ["intro", "verse", "chorus", "bridge", "verse", "build", "chorus", "outro"],
+    ["intro", "verse", "build", "chorus", "bridge", "chorus", "outro"],
+  ],
+  loop: [
+    ["intro", "verse", "chorus", "verse", "chorus", "outro"],
+    ["intro", "verse", "verse", "chorus", "verse", "chorus", "outro"],
+    ["intro", "verse", "chorus", "build", "verse", "chorus", "outro"],
+    ["intro", "verse", "chorus", "bridge", "verse", "chorus", "outro"],
+  ],
+  anthem: [
+    ["intro", "verse", "build", "chorus", "chorus", "bridge", "chorus", "outro"],
+    ["intro", "verse", "build", "chorus", "verse", "build", "chorus", "outro"],
+    ["intro", "verse", "build", "chorus", "bridge", "chorus", "outro"],
+    ["intro", "verse", "build", "chorus", "chorus", "outro"],
   ],
 }
 
