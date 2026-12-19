@@ -1,3 +1,6 @@
+// Внутри iframe единого мини-DAW общий хедер и поиск не нужны — они уже есть
+// на родительской странице daw.html. Пропускаем инициализацию целиком.
+if (!document.documentElement.classList.contains("daw-embed")) {
 const header = document.querySelector(".site-header")
 const toggle = document.querySelector(".nav-toggle")
 const nav = document.querySelector("#site-nav")
@@ -50,4 +53,5 @@ if (searchLoader && !document.querySelector("script[data-site-search]")) {
   script.src = new URL("search.js", searchLoader.src).href
   script.dataset.siteSearch = ""
   document.head.append(script)
+}
 }

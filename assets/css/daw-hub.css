@@ -1,0 +1,688 @@
+/* Мини-DAW «Итерация»: единая страница с двумя вкладками + embed-режим вложенных студий. */
+
+.daw-hub-page {
+  --hub-ink: #eef5fc;
+  --hub-panel: #0c1c30;
+  --hub-line: rgba(160, 200, 255, 0.2);
+  --hub-accent: #54d68d;
+}
+
+.daw-hub-main {
+  width: min(1100px, calc(100% - 28px));
+  margin: 0 auto;
+  padding-bottom: 22px;
+}
+
+.daw-hub-page .page-lead {
+  margin-bottom: 16px;
+}
+
+.daw-hub-page .page-lead h1 {
+  font-size: clamp(1.8rem, 3.1vw, 2.45rem);
+  line-height: 1.08;
+}
+
+.daw-hub-page .page-lead p {
+  max-width: 850px;
+  line-height: 1.5;
+}
+
+@media (min-width: 1360px) {
+  .daw-hub-main {
+    width: min(1560px, calc(100% - 40px));
+  }
+
+  .daw-hub-page .page-lead p {
+    max-width: 1000px;
+  }
+}
+
+@media (min-width: 901px) {
+  .daw-hub-page .page-lead.with-mascot {
+    padding-top: 86px;
+  }
+}
+
+@media (max-width: 900px) {
+  .daw-hub-page .page-lead.with-mascot {
+    margin-top: 78px;
+    padding: 64px 16px 16px;
+  }
+}
+
+.daw-hub-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px;
+  border: 1px solid var(--hub-line);
+  border-radius: 18px;
+  background: rgba(8, 22, 38, 0.9);
+  box-shadow: 0 14px 34px rgba(4, 16, 36, 0.24);
+  backdrop-filter: blur(8px);
+}
+
+.daw-hub-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 46px;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #d9e8f7;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.daw-hub-tab:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.daw-hub-tab:focus-visible {
+  outline: 3px solid #9dffb8;
+  outline-offset: 2px;
+}
+
+.daw-hub-tab[aria-selected="true"] {
+  color: #062016;
+  background: linear-gradient(180deg, #8af2b7, #54d68d);
+  border-color: #b9ffd5;
+  box-shadow: 0 6px 16px rgba(10, 60, 36, 0.3);
+}
+
+.daw-hub-tab-title {
+  font-family: "Literata", "Palatino Linotype", Palatino, Georgia, serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.daw-hub-tab-sub {
+  color: #a9c1d8;
+  font-size: 0.77rem;
+  line-height: 1.3;
+}
+
+.daw-hub-tab[aria-selected="true"] .daw-hub-tab-sub {
+  color: #174a33;
+}
+
+.daw-hub-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin: -2px 2px 10px;
+  color: #d3e3f3;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.daw-hub-hint-text {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.daw-hub-hint kbd,
+.daw-hub-mini kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid rgba(200, 225, 255, 0.34);
+  border-radius: 6px;
+  background: rgba(6, 19, 34, 0.62);
+  color: #f3f9ff;
+  font: 700 0.72rem/1.5 "Manrope", system-ui, sans-serif;
+  text-align: center;
+}
+
+.daw-hub-help-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgba(160, 200, 255, 0.3);
+  border-radius: 9px;
+  background: rgba(8, 22, 38, 0.65);
+  color: #e8f3ff;
+  font: 600 0.76rem/1.2 "Manrope", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.daw-hub-help-open:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(190, 225, 255, 0.55);
+}
+
+.daw-hub-help-open:focus-visible {
+  outline: 3px solid #9dffb8;
+  outline-offset: 2px;
+}
+
+.daw-hub-frame-box {
+  position: relative;
+  min-height: 360px;
+  border-radius: 20px;
+  background: transparent;
+}
+
+.daw-hub-frame-status {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  margin: 0;
+  border: 1px solid var(--hub-line);
+  border-radius: 20px;
+  background: rgba(8, 22, 38, 0.92);
+  color: #d9e8f7;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 24px;
+}
+
+.daw-hub-frame-status[hidden] {
+  display: none;
+}
+
+.daw-hub-frame {
+  display: block;
+  width: 100%;
+  height: 900px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color-scheme: light;
+  overflow: hidden;
+}
+
+.daw-hub-frame[hidden] {
+  display: none;
+}
+
+.daw-hub-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 60;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 28px));
+  padding: 11px 16px;
+  border: 1px solid rgba(150, 230, 190, 0.42);
+  border-radius: 14px;
+  background: rgba(9, 25, 42, 0.97);
+  color: #eef7ff;
+  box-shadow: 0 16px 38px rgba(0, 8, 20, 0.5);
+  font-size: 0.86rem;
+  line-height: 1.42;
+  text-align: center;
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.daw-hub-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.daw-hub-toast.is-error {
+  border-color: rgba(255, 150, 130, 0.6);
+  color: #ffe6e0;
+}
+
+.daw-hub-toast.is-info {
+  border-color: rgba(160, 200, 255, 0.42);
+}
+
+body.hub-mini-visible .daw-hub-toast {
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 68px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Нижняя закреплённая панель базового транспорта                      */
+/* ------------------------------------------------------------------ */
+
+.daw-hub-mini {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 57;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 7px 9px;
+  border: 1px solid rgba(160, 210, 255, 0.34);
+  border-radius: 16px;
+  background: rgba(7, 20, 36, 0.97);
+  box-shadow: 0 16px 40px rgba(0, 8, 22, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #eaf4ff;
+  transform: translateX(-50%);
+  backdrop-filter: blur(12px);
+  animation: hub-mini-in 0.2s ease both;
+}
+
+.daw-hub-mini[hidden] {
+  display: none !important;
+}
+
+@keyframes hub-mini-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.daw-hub-mini-tab {
+  max-width: 150px;
+  overflow: hidden;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(84, 214, 141, 0.14);
+  color: #8ff2bb;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daw-hub-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid rgba(170, 205, 240, 0.26);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.055);
+  color: #eef6ff;
+  font: 700 0.76rem/1.2 "Manrope", system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.daw-hub-mini-btn svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
+.daw-hub-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(190, 225, 255, 0.55);
+}
+
+.daw-hub-mini-btn:focus-visible {
+  outline: 3px solid #9dffb8;
+  outline-offset: 2px;
+}
+
+.daw-hub-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.daw-hub-mini-play {
+  border-color: rgba(150, 240, 190, 0.5);
+  background: linear-gradient(180deg, #8af2b7, #54d68d);
+  color: #052015;
+}
+
+.daw-hub-mini-play:hover {
+  background: linear-gradient(180deg, #b4ffd2, #7ae6a9);
+  border-color: #d6ffe6;
+  color: #02140b;
+}
+
+.daw-hub-mini-play .i-pause {
+  display: none;
+}
+
+.daw-hub-mini-play.is-playing .i-play {
+  display: none;
+}
+
+.daw-hub-mini-play.is-playing .i-pause {
+  display: inline;
+}
+
+.daw-hub-mini-loop[aria-pressed="true"] {
+  border-color: rgba(255, 214, 140, 0.65);
+  background: rgba(255, 194, 102, 0.18);
+  color: #ffe6b5;
+}
+
+.daw-hub-mini-pos {
+  min-width: 116px;
+  padding: 0 5px;
+  color: #f3f9ff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.daw-hub-mini-master {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b9cee2;
+  font-size: 0.69rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.daw-hub-mini-master input {
+  width: 72px;
+  accent-color: #54d68d;
+  cursor: pointer;
+}
+
+.daw-hub-mini-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 2px;
+  background: rgba(160, 200, 255, 0.2);
+}
+
+/* ------------------------------------------------------------------ */
+/* Справка «Горячие клавиши»                                           */
+/* ------------------------------------------------------------------ */
+
+.daw-hub-help {
+  width: min(620px, calc(100vw - 24px));
+  max-height: min(86vh, 760px);
+  padding: 0;
+  border: 1px solid rgba(160, 205, 255, 0.35);
+  border-radius: 18px;
+  background: #0a1a2d;
+  color: #eaf4ff;
+  box-shadow: 0 30px 80px rgba(0, 5, 16, 0.7);
+  overflow: auto;
+}
+
+.daw-hub-help::backdrop {
+  background: rgba(2, 9, 20, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.daw-hub-help-card {
+  padding: 18px 20px 18px;
+}
+
+.daw-hub-help-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.daw-hub-help-head h2 {
+  margin: 0;
+  color: #f8fbff;
+  font-family: "Literata", "Palatino Linotype", Palatino, Georgia, serif;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.daw-hub-help-close {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(160, 200, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #eaf4ff;
+  font: 700 1.15rem/1 "Manrope", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.daw-hub-help-close:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.daw-hub-help-close:focus-visible {
+  outline: 3px solid #9dffb8;
+  outline-offset: 2px;
+}
+
+.daw-hub-help-lead {
+  margin: 0 0 12px;
+  color: #b7cbdf;
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+
+.daw-hub-help-group {
+  margin: 12px 0 0;
+  padding: 11px 12px 8px;
+  border: 1px solid rgba(160, 200, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.daw-hub-help-group h3 {
+  margin: 0 0 7px;
+  color: #9dffb8;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.daw-hub-help-list {
+  display: grid;
+  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  align-items: baseline;
+}
+
+.daw-hub-help-list dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  color: #f4f9ff;
+  font-size: 0.79rem;
+  font-weight: 700;
+}
+
+.daw-hub-help-list dd {
+  margin: 0;
+  color: #c6d8e9;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.daw-hub-help-note {
+  margin: 12px 0 0;
+  color: #9fb5cb;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .daw-hub-hint {
+    margin-bottom: 8px;
+    justify-content: flex-end;
+  }
+
+  .daw-hub-hint-text {
+    display: none;
+  }
+
+  .daw-hub-mini {
+    gap: 5px;
+    padding: 6px 7px;
+    border-radius: 14px;
+  }
+
+  .daw-hub-mini-tab,
+  .daw-hub-mini-master,
+  .daw-hub-mini-text {
+    display: none;
+  }
+
+  .daw-hub-mini-btn {
+    min-width: 38px;
+    min-height: 40px;
+    padding: 6px;
+  }
+
+  .daw-hub-mini-pos {
+    min-width: 0;
+    padding: 0 3px;
+    font-size: 0.72rem;
+  }
+
+  .daw-hub-mini-sep {
+    margin: 0 1px;
+  }
+
+  .daw-hub-help-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 0;
+  }
+
+  .daw-hub-help-list dd {
+    margin-bottom: 6px;
+  }
+
+  body.hub-mini-visible .daw-hub-toast {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 62px);
+  }
+}
+
+@media (max-width: 600px) {
+  .daw-hub-main {
+    width: calc(100% - 20px);
+  }
+
+  .daw-hub-page .page-lead h1 {
+    font-size: clamp(1.5rem, 6.3vw, 1.9rem);
+  }
+
+  .daw-hub-tabs {
+    gap: 6px;
+    padding: 6px;
+    border-radius: 15px;
+  }
+
+  .daw-hub-tab {
+    padding: 9px 10px;
+    min-height: 44px;
+  }
+
+  .daw-hub-tab-title {
+    font-size: 0.97rem;
+  }
+
+  .daw-hub-tab-sub {
+    font-size: 0.68rem;
+  }
+
+  .daw-hub-frame {
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daw-hub-tab,
+  .daw-hub-toast,
+  .daw-hub-mini,
+  .daw-hub-mini-btn,
+  .daw-hub-help-open {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Embed-режим: страницы студий внутри iframe единого приложения       */
+/* ------------------------------------------------------------------ */
+
+html.daw-embed,
+html.daw-embed body.crystal {
+  background: transparent !important;
+}
+
+html.daw-embed body.crystal {
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+
+html.daw-embed .site-header,
+html.daw-embed .site-footer,
+html.daw-embed .page-lead,
+html.daw-embed .daw-next,
+html.daw-embed .daw-noscript,
+html.daw-embed .daw-toast {
+  display: none !important;
+}
+
+html.daw-embed main.daw-page-main {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 0 6px !important;
+}
+
+html.daw-embed .daw-page-main .daw-studio,
+html.daw-embed .daw-page-main .studio-shell {
+  margin-top: 0 !important;
+}
+
+html.daw-embed .daw-footnote {
+  margin-bottom: 0 !important;
+}
+
+html.daw-embed .daw-page-main .daw-toast {
+  display: none !important;
+}
+
+/* --- v2.7: компактная кнопка справки с подписью; подсказка под вкладками убрана --- */
+#daw-mini-help {
+  width: auto;
+  min-width: 0;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#daw-mini-help .daw-mini-help-label {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  #daw-mini-help {
+    padding: 0 8px;
+  }
+  #daw-mini-help .daw-mini-help-label {
+    display: none;
+  }
+}

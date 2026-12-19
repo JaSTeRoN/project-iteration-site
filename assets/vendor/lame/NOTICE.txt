@@ -1,0 +1,6 @@
+lamejs (ESM-сборка) — @breezystack/lamejs 1.2.7
+Источник: https://www.npmjs.com/package/@breezystack/lamejs
+Апстрим: https://github.com/zhuker/lamejs (Alex Zhukov), форк shijinyu/lamejs
+Лицензия: LGPL-3.0 (см. LICENSE); LAME — https://lame.sourceforge.io/
+Файл lamejs.js скопирован без изменений из dist/lamejs.js пакета.
+Используется только для экспорта MP3 в браузере (динамический импорт при нажатии «Скачать MP3»); на работу WAV и остальной студии не влияет.

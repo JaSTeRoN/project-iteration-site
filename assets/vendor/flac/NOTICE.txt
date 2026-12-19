@@ -1,0 +1,6 @@
+@audio/encode-flac 1.4.4 — FLAC (lossless) encoder, libFLAC compiled to WASM.
+Source: https://www.npmjs.com/package/@audio/encode-flac
+Upstream: https://github.com/audiojs/encode (packages/encode-flac)
+License: MIT (LICENSE) + libFLAC BSD-3-Clause (LICENSE.libflac); libflac.js MIT.
+Files copied unchanged from npm package (flac-encode.js, src/libflac.wasm.js, meta.js, licenses).
+Used only for lossless FLAC export (compressed WAV) in the browser; dynamically imported on first FLAC export.

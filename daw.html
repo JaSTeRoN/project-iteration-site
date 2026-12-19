@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#07111c">
+  <title>Генеративная студия — Итерация-8</title>
+  <meta name="description" content="Генеративная студия: представь себя композитором и генерируй саундтрек с помощью процедурных алгоритмов. Две вкладки — «Песочница» и «Композитор»: генератор, микшер, редактор событий, экспорт WAV/FLAC/MP3.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/daw-hub.css">
+</head>
+<body class="crystal daw-hub-page">
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="assets/brand/logo.webp" alt="Итерация-8"><span class="brand-home">| Главная</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Открыть разделы">
+      <span class="nav-toggle-title">Приложения</span>
+      <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Разделы">
+      <a href="schedule.html">Расписание</a>
+      <a href="projects.html">Проекты и команды</a>
+      <a href="materials.html">Материалы</a>
+      <a href="apps.html" aria-current="page">Приложения</a>
+      <a href="about.html">О курсе</a>
+    </nav>
+  </header>
+
+  <main class="wrap daw-hub-main">
+    <div class="page-lead with-mascot">
+      <img class="lead-mascot" src="assets/brand/voxel/lute_player.webp" alt="" aria-hidden="true">
+      <div>
+        <h1>Генеративная студия</h1>
+        <p>Представь себя композитором и генерируй саундтрек с помощью процедурных алгоритмов.</p>
+      </div>
+    </div>
+
+    <div class="daw-hub-tabs" role="tablist" aria-label="Вкладки генеративной студии">
+      <button class="daw-hub-tab" type="button" role="tab" id="daw-tab-free" aria-controls="daw-panel" aria-selected="true" tabindex="0" data-tab="free">
+        <span class="daw-hub-tab-title">Песочница</span>
+      </button>
+      <button class="daw-hub-tab" type="button" role="tab" id="daw-tab-base" aria-controls="daw-panel" aria-selected="false" tabindex="-1" data-tab="base">
+        <span class="daw-hub-tab-title">Композитор</span>
+      </button>
+    </div>
+    <section class="daw-hub-frame-box" id="daw-panel" role="tabpanel" aria-labelledby="daw-tab-free" tabindex="-1">
+      <p class="daw-hub-frame-status" id="daw-hub-status" role="status">Загружаем «Песочницу»…</p>
+      <iframe class="daw-hub-frame" id="daw-frame" title="Генеративная студия — Песочница" allow="autoplay" scrolling="no"></iframe>
+    </section>
+
+    <noscript>
+      <p class="daw-noscript">Для работы генеративной студии нужен JavaScript. Включи его в настройках браузера и обнови страницу.</p>
+    </noscript>
+  </main>
+
+  <footer class="site-footer">
+    <p class="wrap">Специ<a class="admin-dot" href="admin.html" aria-label="Админка" style="text-decoration:none">а</a>льный <a class="footer-link" href="about.html">курс</a> «Итерация-8». <a class="footer-link" href="https://gpo.tusur.ru/chairs/9/projects/1637" target="_blank" rel="noopener noreferrer">Проект ГПО ЭМИС-2003 «Процедурная генерация игрового контента»</a>, <a class="footer-link" href="https://tusur.ru" target="_blank" rel="noopener noreferrer">ТУСУР</a>, <span data-year>2026</span>. Все права защищены.</p>
+  </footer>
+
+  <div class="daw-hub-toast" id="daw-hub-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="daw-hub-mini" id="daw-hub-mini" role="region" aria-label="Быстрое управление студией" hidden>
+    <span class="daw-hub-mini-tab" id="daw-hub-mini-tab">Песочница</span>
+    <button type="button" class="daw-hub-mini-btn daw-hub-mini-play" id="daw-mini-play" aria-label="Слушать" title="Слушать / пауза (Пробел)">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.22.68l10.8-6.8a.8.8 0 0 0 0-1.36L9.22 4.52A.8.8 0 0 0 8 5.2Z" fill="currentColor"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4.2" height="14" rx="1.2" fill="currentColor"/><rect x="13.3" y="5" width="4.2" height="14" rx="1.2" fill="currentColor"/></svg>
+      <span class="daw-hub-mini-text" id="daw-mini-play-text">Слушать</span>
+    </button>
+    <button type="button" class="daw-hub-mini-btn" id="daw-mini-stop" aria-label="Остановить и вернуться в начало" title="Стоп (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+      <span class="daw-hub-mini-text">Стоп</span>
+    </button>
+    <button type="button" class="daw-hub-mini-btn daw-hub-mini-loop" id="daw-mini-loop" aria-pressed="false" aria-label="Повторять трек по кругу" title="Цикл (L)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2.8 20.4 6 17 9.2"/><path d="M3.6 11V9.2a3.2 3.2 0 0 1 3.2-3.2h13.4"/><path d="M7 21.2 3.6 18 7 14.8"/><path d="M20.4 13v1.8a3.2 3.2 0 0 1-3.2 3.2H3.8"/></svg>
+      <span class="daw-hub-mini-text">Цикл</span>
+    </button>
+    <span class="daw-hub-mini-pos" id="daw-hub-mini-pos">Такт 01 · доля 1</span>
+    <label class="daw-hub-mini-master"><span>Мастер</span><input type="range" id="daw-mini-master" min="0" max="100" step="1" value="85" aria-label="Общая громкость (мастер)"></label>
+    <span class="daw-hub-mini-sep" aria-hidden="true"></span>
+    <button type="button" class="daw-hub-mini-btn" id="daw-mini-help" aria-label="Справка" aria-haspopup="dialog" aria-controls="daw-hub-help" title="Справка (?)"><span aria-hidden="true">?</span><span class="daw-mini-help-label">Справка</span></button>
+    <button type="button" class="daw-hub-mini-btn" id="daw-mini-top" aria-label="К пульту студии" title="К началу студии">↑</button>
+  </div>
+
+  <dialog class="daw-hub-help" id="daw-hub-help" aria-labelledby="daw-hub-help-title">
+    <div class="daw-hub-help-card">
+      <div class="daw-hub-help-head">
+        <h2 id="daw-hub-help-title">Горячие клавиши</h2>
+        <button type="button" class="daw-hub-help-close" id="daw-hub-help-close" aria-label="Закрыть справку">×</button>
+      </div>
+      <p class="daw-hub-help-lead">Работают, когда фокус не в поле ввода и не на кнопке — там клавиши действуют как обычно. Внутри полотна событий свои стрелки, Delete и Space.</p>
+      <div class="daw-hub-help-group">
+        <h3>В обеих версиях</h3>
+        <dl class="daw-hub-help-list">
+          <dt><kbd>Пробел</kbd> или <kbd>P</kbd></dt><dd>Слушать / пауза</dd>
+          <dt><kbd>L</kbd></dt><dd>Включить или выключить цикл</dd>
+          <dt><kbd>Esc</kbd></dt><dd>Стоп и возврат в начало (и остановка прослушивания)</dd>
+          <dt><kbd>?</kbd> или <kbd>F1</kbd></dt><dd>Открыть эту справку</dd>
+        </dl>
+      </div>
+      <div class="daw-hub-help-group">
+        <h3>«Песочница»</h3>
+        <dl class="daw-hub-help-list">
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Сдвинуть считывающую головку на 1 долю</dd>
+          <dt><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd>Сдвинуть считывающую головку на 1 такт</dd>
+          <dt><kbd>Home</kbd></dt><dd>В начало трека</dd>
+          <dt><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + клик</dt><dd>Добавить или убрать клип либо событие в множественном выборе</dd>
+          <dt><kbd>Shift</kbd> + клик</dt><dd>Добавить клип или событие к выделению</dd>
+          <dt>Перетаскивание выделенного</dt><dd>Сдвинуть группу клипов по времени и дорожкам или группу событий по времени</dd>
+          <dt>На полотне: <kbd>←</kbd><kbd>→</kbd> <kbd>↑</kbd><kbd>↓</kbd></dt><dd>Двигать выбранное событие по времени и по ноте / строке удара или FX</dd>
+          <dt>На полотне: <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></dt><dd>Изменить длительность события на 0.25 доли</dd>
+          <dt>На полотне: <kbd>Delete</kbd> / <kbd>Backspace</kbd></dt><dd>Удалить выбранное событие или все выбранные события; ПКМ по выделенному — удалить группу, по одиночному — только его</dd>
+          <dt>На полотне: <kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Выбрать событие в фокусе; <kbd>Esc</kbd> — снять выбор</dd>
+        </dl>
+      </div>
+      <p class="daw-hub-help-note">В «Композиторе» перемотка с клавиатуры не предусмотрена — позиция меняется только воспроизведением. В полотне событий «Песочницы» стрелки и Space принадлежат редактору, поэтому глобальная перемотка там не срабатывает.</p>
+    </div>
+  </dialog>
+
+  <script type="module">
+    import { guardPage } from "./assets/js/access.js"
+
+    const TABS = {
+      free: {
+        label: "Песочница",
+        frameTitle: "Генеративная студия — Песочница",
+        src: "daw-studio.html?embed=1",
+        loading: "Загружаем «Песочницу»…",
+      },
+      base: {
+        label: "Композитор",
+        frameTitle: "Генеративная студия — Композитор",
+        src: "daw-base.html?embed=1",
+        loading: "Загружаем «Композитор»…",
+      },
+    }
+
+    const tabs = [...document.querySelectorAll(".daw-hub-tab")]
+    const panel = document.getElementById("daw-panel")
+    const frame = document.getElementById("daw-frame")
+    const status = document.getElementById("daw-hub-status")
+    const toast = document.getElementById("daw-hub-toast")
+    const mini = document.getElementById("daw-hub-mini")
+    const miniPlay = document.getElementById("daw-mini-play")
+    const miniPlayText = document.getElementById("daw-mini-play-text")
+    const miniStop = document.getElementById("daw-mini-stop")
+    const miniLoop = document.getElementById("daw-mini-loop")
+    const miniPos = document.getElementById("daw-hub-mini-pos")
+    const miniMaster = document.getElementById("daw-mini-master")
+    const miniHelp = document.getElementById("daw-mini-help")
+    const miniTop = document.getElementById("daw-mini-top")
+    const miniTab = document.getElementById("daw-hub-mini-tab")
+    const helpDialog = document.getElementById("daw-hub-help")
+    const helpOpenBtn = document.getElementById("daw-hub-help-open")
+    const helpCloseBtn = document.getElementById("daw-hub-help-close")
+
+    let current = null
+    let cleanupFrame = null
+    let toastTimer = 0
+    let hubToastText = ""
+    let frameReady = false
+    let helpReturnFocus = null
+
+    function showHubToast(text, kind = "ok") {
+      if (!toast || !text) return
+      hubToastText = text
+      toast.textContent = text
+      toast.classList.remove("is-error", "is-info")
+      if (kind === "error") toast.classList.add("is-error")
+      else if (kind === "info") toast.classList.add("is-info")
+      toast.classList.add("is-visible")
+      window.clearTimeout(toastTimer)
+      const delay = Math.min(7000, Math.max(3200, 1400 + text.length * 26))
+      toastTimer = window.setTimeout(() => {
+        toast.classList.remove("is-visible")
+        hubToastText = ""
+      }, delay)
+    }
+
+    function initialTab() {
+      try {
+        const params = new URLSearchParams(location.search)
+        const q = (params.get("tab") || "").toLowerCase()
+        if (TABS[q]) return q
+        const h = location.hash.replace(/^#/, "").toLowerCase()
+        if (TABS[h]) return h
+      } catch {
+        /* ignore */
+      }
+      return "free"
+    }
+
+    function setQuery(tab) {
+      try {
+        const url = new URL(location.href)
+        url.searchParams.set("tab", tab)
+        url.hash = ""
+        history.replaceState(null, "", url.pathname + url.search)
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function frameWindow() {
+      try {
+        return frame && frame.contentWindow && frame.contentDocument ? frame.contentWindow : null
+      } catch {
+        return null
+      }
+    }
+
+    function hideMini() {
+      if (mini) mini.hidden = true
+      document.body.classList.remove("hub-mini-visible")
+    }
+
+    function scheduleMiniSync() {
+      window.setTimeout(syncMini, 120)
+      window.setTimeout(syncMini, 380)
+    }
+
+    function command(action, value) {
+      const win = frameWindow()
+      if (!win) return false
+      try {
+        if (typeof win.__studioHubCommand === "function") return !!win.__studioHubCommand(action, value)
+        if (typeof win.__dawHubCommand === "function") return !!win.__dawHubCommand(action, value)
+        const doc = win.document
+        const testid = action === "play-toggle" ? "play" : action === "stop" ? "stop" : action === "loop-toggle" ? "loop" : null
+        if (testid) {
+          const btn = doc.querySelector(`[data-testid="${testid}"]`)
+          if (btn && !btn.disabled) {
+            btn.click()
+            return true
+          }
+          return false
+        }
+        if (action === "seek-step" || action === "seek-home") {
+          const api = win.__studio
+          const range = doc.querySelector('[data-testid="seek"]')
+          if (api && range) {
+            const total = Number(range.max) || 80
+            const currentPos = Number(api.playhead) || 0
+            const next = action === "seek-home" ? 0 : Math.min(total, Math.max(0, currentPos + (Number(value) || 0)))
+            range.value = String(next)
+            range.dispatchEvent(new Event("input", { bubbles: true }))
+            range.dispatchEvent(new Event("change", { bubbles: true }))
+            return true
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+      return false
+    }
+
+    function syncMini() {
+      if (!mini || !frame) return
+      try {
+        if (!frameReady || !status.hidden || !frame.contentDocument) {
+          hideMini()
+          return
+        }
+        const rect = frame.getBoundingClientRect()
+        const frameTopDoc = rect.top + window.scrollY
+        const frameBottomDoc = rect.bottom + window.scrollY
+        const y = window.scrollY
+        const inStudioZone = y > frameTopDoc + 40 && y + window.innerHeight < frameBottomDoc + 30
+        if (!inStudioZone) {
+          hideMini()
+          return
+        }
+        const win = frame.contentWindow
+        const doc = win.document
+        const api = win.__studio || win.__daw || null
+        if (!api) {
+          hideMini()
+          return
+        }
+        const playing = !!api.playing
+        const looping = !!api.loop
+        if (mini.hidden) mini.hidden = false
+        document.body.classList.add("hub-mini-visible")
+        miniPlay.classList.toggle("is-playing", playing)
+        miniPlay.setAttribute("aria-label", playing ? "Пауза" : "Слушать")
+        miniPlay.title = playing ? "Пауза (Пробел)" : "Слушать (Пробел)"
+        if (miniPlayText) miniPlayText.textContent = playing ? "Пауза" : "Слушать"
+        miniLoop.setAttribute("aria-pressed", String(looping))
+        if (miniTab) miniTab.textContent = TABS[current]?.label || ""
+        const posEl = doc.querySelector('[data-testid="position"]')
+        if (posEl && miniPos) {
+          const lines = (posEl.innerText || posEl.textContent || "").split(/\n+/).map((line) => line.trim()).filter(Boolean)
+          const posText = lines[0] || "—"
+          if (miniPos.textContent !== posText) miniPos.textContent = posText
+        }
+        const masterEl = doc.querySelector('[data-testid="master-volume"]')
+        if (masterEl && miniMaster && document.activeElement !== miniMaster) {
+          const v = String(masterEl.value ?? "85")
+          if (miniMaster.value !== v) miniMaster.value = v
+          miniMaster.setAttribute("aria-valuetext", `${v}%`)
+        }
+        const stopBtn = doc.querySelector('[data-testid="stop"]')
+        if (miniStop) miniStop.disabled = !!(stopBtn && stopBtn.disabled)
+      } catch {
+        hideMini()
+      }
+    }
+
+    function applyMiniMaster() {
+      const win = frameWindow()
+      if (!win || !miniMaster) return
+      try {
+        const el = win.document.querySelector('[data-testid="master-volume"]')
+        if (!el) return
+        el.value = String(miniMaster.value)
+        el.dispatchEvent(new Event("input", { bubbles: true }))
+        el.dispatchEvent(new Event("change", { bubbles: true }))
+        miniMaster.setAttribute("aria-valuetext", `${miniMaster.value}%`)
+        scheduleMiniSync()
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function openHelp() {
+      if (!helpDialog || helpDialog.open) return
+      helpReturnFocus = document.activeElement
+      try {
+        if (typeof helpDialog.showModal === "function") helpDialog.showModal()
+        else helpDialog.setAttribute("open", "")
+        helpCloseBtn?.focus()
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function closeHelp() {
+      if (!helpDialog || !helpDialog.open) return
+      try {
+        if (typeof helpDialog.close === "function") helpDialog.close()
+        else helpDialog.removeAttribute("open")
+      } catch {
+        /* ignore */
+      }
+      try {
+        helpReturnFocus?.focus?.()
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function isTypingTarget(target) {
+      try {
+        if (!(target instanceof Element)) return false
+        return !!target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']")
+      } catch {
+        return false
+      }
+    }
+
+    function isInteractiveTarget(target) {
+      try {
+        if (!(target instanceof Element)) return false
+        return !!target.closest("button, a, summary, [role='button']")
+      } catch {
+        return false
+      }
+    }
+
+    function syncHeight() {
+      if (!frame || !frame.contentDocument) return
+      const doc = frame.contentDocument
+      const root = doc.documentElement
+      const body = doc.body
+      if (!root || !body) return
+      // Важно: root.scrollHeight никогда не меньше текущей высоты iframe.
+      // Если брать max(root.scrollHeight, body.scrollHeight) и прибавлять 2px,
+      // получится обратная связь: height растёт на 2px каждый тик, и внизу
+      // страницы появляется «ползущая» тёмная полоса. Поэтому меряем высоту
+      // контента по body, а root.scrollHeight используем только когда он
+      // реально больше вьюпорта (например, из-за выступающего контента).
+      const bodyHeight = Math.max(Number(body.scrollHeight) || 0, Number(body.offsetHeight) || 0)
+      const viewportHeight = Math.max(Number(frame.clientHeight) || 0, frame.getBoundingClientRect().height || 0)
+      const rootHeight = Number(root.scrollHeight) || 0
+      const contentHeight = Math.max(bodyHeight, rootHeight > viewportHeight + 1 ? rootHeight : 0)
+      const height = Math.max(360, Math.ceil(contentHeight) + 2)
+      if (Math.abs(height - viewportHeight) >= 1) frame.style.height = `${height}px`
+    }
+
+    function cleanupCurrentFrame() {
+      if (cleanupFrame) {
+        try { cleanupFrame() } catch { /* ignore */ }
+        cleanupFrame = null
+      }
+    }
+
+    function bindFrame() {
+      cleanupCurrentFrame()
+      let doc
+      try {
+        doc = frame.contentDocument
+      } catch {
+        return
+      }
+      if (!doc || !doc.body) return
+
+      status.hidden = true
+      frame.hidden = false
+      frameReady = true
+      syncHeight()
+      syncMini()
+
+      let ro = null
+      const onResize = () => syncHeight()
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(onResize)
+        ro.observe(doc.documentElement)
+        ro.observe(doc.body)
+      }
+      const poll = window.setInterval(syncHeight, 600)
+      window.addEventListener("resize", onResize)
+      try { doc.fonts?.ready?.then(syncHeight).catch(() => {}) } catch { /* ignore */ }
+      window.setTimeout(syncHeight, 120)
+      window.setTimeout(syncHeight, 500)
+
+      // Тост вложенной студии показываем в родительском окне: внутри высокого
+      // iframe position:fixed прижимается к низу всего документа, а не экрана.
+      let toastObserver = null
+      const nativeToast = doc.getElementById("studio-toast") || doc.getElementById("daw-toast")
+      if (nativeToast) {
+        let lastToastText = ""
+        const checkToast = () => {
+          const text = (nativeToast.textContent || "").trim()
+          const visible = nativeToast.classList.contains("is-visible")
+          if (visible && text) {
+            if (text !== lastToastText) {
+              lastToastText = text
+              const kind = nativeToast.classList.contains("is-error")
+                ? "error"
+                : nativeToast.classList.contains("is-info")
+                  ? "info"
+                  : "ok"
+              showHubToast(text, kind)
+            }
+          } else if (!visible) {
+            lastToastText = ""
+          }
+        }
+        toastObserver = new MutationObserver(checkToast)
+        toastObserver.observe(nativeToast, {
+          attributes: true,
+          attributeFilter: ["class"],
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+        checkToast()
+      }
+
+      cleanupFrame = () => {
+        window.clearInterval(poll)
+        window.removeEventListener("resize", onResize)
+        if (ro) ro.disconnect()
+        if (toastObserver) toastObserver.disconnect()
+      }
+    }
+
+    function activate(tabKey, { updateUrl = true, focus = false } = {}) {
+      const key = TABS[tabKey] ? tabKey : "free"
+      const info = TABS[key]
+      if (current === key) {
+        if (focus) tabs.find((t) => t.dataset.tab === key)?.focus()
+        return
+      }
+      current = key
+      cleanupCurrentFrame()
+      frameReady = false
+      hideMini()
+      for (const tab of tabs) {
+        const active = tab.dataset.tab === key
+        tab.setAttribute("aria-selected", String(active))
+        tab.tabIndex = active ? 0 : -1
+        if (active && focus) tab.focus()
+      }
+      panel?.setAttribute("aria-labelledby", `daw-tab-${key}`)
+      if (status) {
+        status.hidden = false
+        status.textContent = info.loading
+      }
+      frame.title = info.frameTitle
+      frame.style.height = "900px"
+      frame.src = info.src
+      if (updateUrl) setQuery(key)
+    }
+
+    frame.addEventListener("load", () => {
+      if (frame.getAttribute("src")) bindFrame()
+    })
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activate(tab.dataset.tab))
+      tab.addEventListener("keydown", (event) => {
+        let next = -1
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % tabs.length
+        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + tabs.length) % tabs.length
+        else if (event.key === "Home") next = 0
+        else if (event.key === "End") next = tabs.length - 1
+        if (next < 0) return
+        event.preventDefault()
+        activate(tabs[next].dataset.tab, { focus: true })
+      })
+    })
+
+    miniPlay?.addEventListener("click", () => {
+      command("play-toggle")
+      scheduleMiniSync()
+    })
+    miniStop?.addEventListener("click", () => {
+      command("stop")
+      scheduleMiniSync()
+    })
+    miniLoop?.addEventListener("click", () => {
+      command("loop-toggle")
+      scheduleMiniSync()
+    })
+    miniMaster?.addEventListener("input", applyMiniMaster)
+    miniHelp?.addEventListener("click", openHelp)
+    helpOpenBtn?.addEventListener("click", openHelp)
+    helpCloseBtn?.addEventListener("click", closeHelp)
+    helpDialog?.addEventListener("click", (event) => {
+      if (event.target === helpDialog) closeHelp()
+    })
+    helpDialog?.addEventListener("close", () => {
+      try {
+        helpReturnFocus?.focus?.()
+      } catch {
+        /* ignore */
+      }
+    })
+    miniTop?.addEventListener("click", () => {
+      try {
+        const rect = frame.getBoundingClientRect()
+        const top = Math.max(0, rect.top + window.scrollY - 72)
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+        window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" })
+      } catch {
+        /* ignore */
+      }
+      hideMini()
+    })
+
+    // Справку из встроенной студии показываем в родителе: <dialog> внутри
+    // высокого iframe центрировался бы по всему документу, а не по экрану.
+    window.addEventListener("message", (event) => {
+      try {
+        if (!frame || event.source !== frame.contentWindow) return
+        const data = event.data
+        if (data && (data.source === "daw-studio" || data.source === "daw-base") && data.type === "show-help") {
+          openHelp()
+        }
+      } catch {
+        /* ignore */
+      }
+    })
+
+    // Горячие клавиши, когда фокус в родительском окне (после клика по
+    // вкладке, нижней панели или шапке). Внутри iframe работают хоткеи студии.
+    document.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (helpDialog && helpDialog.open) return
+      const target = event.target
+      if (isTypingTarget(target)) return
+      const interactive = isInteractiveTarget(target)
+      const code = event.code
+      if (event.key === "?" || code === "F1") {
+        event.preventDefault()
+        openHelp()
+        return
+      }
+      if (code === "KeyL") {
+        event.preventDefault()
+        command("loop-toggle")
+        scheduleMiniSync()
+        return
+      }
+      if (code === "KeyP") {
+        event.preventDefault()
+        command("play-toggle")
+        scheduleMiniSync()
+        return
+      }
+      if (code === "Space") {
+        if (interactive) return
+        event.preventDefault()
+        command("play-toggle")
+        scheduleMiniSync()
+        return
+      }
+      if (event.key === "Escape") {
+        if (interactive) return
+        command("stop")
+        scheduleMiniSync()
+        return
+      }
+      if (current === "free" && !interactive) {
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          event.preventDefault()
+          command("seek-step", (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 4 : 1))
+          scheduleMiniSync()
+          return
+        }
+        if (event.key === "Home") {
+          event.preventDefault()
+          command("seek-home")
+          scheduleMiniSync()
+        }
+      }
+    })
+
+    window.addEventListener("scroll", syncMini, { passive: true })
+    window.addEventListener("resize", syncMini)
+    window.setInterval(syncMini, 250)
+
+    const open = await guardPage("daw.html")
+    if (open) {
+      activate(initialTab(), { updateUrl: false })
+    } else if (status) {
+      status.textContent = "Доступ к приложению ограничен."
+    }
+  </script>
+  <script src="assets/js/nav.js" defer></script>
+  <script src="assets/js/footer.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#07111c">
+  <title>Песочница — Генеративная студия — Итерация-8</title>
+  <meta name="description" content="Песочница «Генеративной студии»: двигай клипы по свободному таймлайну, переставляй считывающую головку, правь события, выбирай один из восьми тембров и скачивай трек в WAV, MP3 или FLAC — прямо в браузере.">
+  <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("daw-embed")</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/daw.css">
+  <link rel="stylesheet" href="assets/css/studio.css">
+  <link rel="stylesheet" href="assets/css/daw-hub.css">
+</head>
+<body class="crystal daw-page studio-page">
+  <svg class="daw-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="daw-i-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.4v13.2a.8.8 0 0 0 1.22.68l10.6-6.6a.8.8 0 0 0 0-1.36L9.22 4.72A.8.8 0 0 0 8 5.4Z" fill="currentColor"/></symbol>
+    <symbol id="daw-i-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></symbol>
+    <symbol id="daw-i-stop" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+    <symbol id="daw-i-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2.8 20.4 6 17 9.2"/><path d="M3.6 11V9.2a3.2 3.2 0 0 1 3.2-3.2h13.4"/><path d="M7 21.2 3.6 18 7 14.8"/><path d="M20.4 13v1.8a3.2 3.2 0 0 1-3.2 3.2H3.8"/></symbol>
+    <symbol id="daw-i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2v11.6"/><path d="m7.2 10.4 4.8 4.8 4.8-4.8"/><path d="M4.2 20.2h15.6"/></symbol>
+    <symbol id="daw-i-dice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4"/><circle cx="8.3" cy="8.3" r="1.25" fill="currentColor" stroke="none"/><circle cx="15.7" cy="8.3" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="8.3" cy="15.7" r="1.25" fill="currentColor" stroke="none"/><circle cx="15.7" cy="15.7" r="1.25" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="daw-i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/><path d="M3.4 4v4.6h4.6"/></symbol>
+    <symbol id="daw-i-waves" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 19.4V12"/><path d="M9.3 19.4V5.2"/><path d="M14 19.4V9"/><path d="M18.7 19.4V7" stroke-width="2.6"/></symbol>
+    <symbol id="daw-i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.6 4.4 4.4L19 7.4"/></symbol>
+    <symbol id="daw-i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.4" y="8.4" width="11.6" height="11.6" rx="2.4"/><path d="M15.6 8.4V6.4a2.4 2.4 0 0 0-2.4-2.4H6.4A2.4 2.4 0 0 0 4 6.4v6.8a2.4 2.4 0 0 0 2.4 2.4h2"/></symbol>
+    <symbol id="daw-i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 12a8.4 8.4 0 1 1-2.6-6.1"/><path d="M20.6 4v4.6H16"/></symbol>
+    <symbol id="daw-i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 7h15.2"/><path d="M9.4 7V5.2a1.6 1.6 0 0 1 1.6-1.6h2a1.6 1.6 0 0 1 1.6 1.6V7"/><path d="M6.4 7l.9 12.2a1.8 1.8 0 0 0 1.8 1.6h5.8a1.8 1.8 0 0 0 1.8-1.6L17.6 7"/><path d="M10.2 11v5.6"/><path d="M13.8 11v5.6"/></symbol>
+    <symbol id="daw-i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="daw-i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+    <symbol id="daw-i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+    <symbol id="daw-i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 13.9 9l5.6 1.9-5.6 1.9L12 18.4l-1.9-5.6L4.5 10.9 10.1 9 12 3.4Z"/><path d="M18.6 16.4v3.2"/><path d="M17 18h3.2"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="assets/brand/logo.webp" alt="Итерация-8"><span class="brand-home">| Главная</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Открыть разделы">
+      <span class="nav-toggle-title">Приложения</span>
+      <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Разделы">
+      <a href="schedule.html">Расписание</a>
+      <a href="projects.html">Проекты и команды</a>
+      <a href="materials.html">Материалы</a>
+      <a href="apps.html" aria-current="page">Приложения</a>
+      <a href="about.html">О курсе</a>
+    </nav>
+  </header>
+
+  <main class="wrap daw-page-main studio-main">
+    <div class="page-lead with-mascot">
+      <img class="lead-mascot" src="assets/brand/voxel/lute_player.webp" alt="" aria-hidden="true">
+      <div>
+        <h1>Песочница</h1>
+        <p>Двигай клипы, переставляй считывающую головку и правь события. Генератор остаётся под рукой.</p>
+        <p class="studio-lead-links">
+          <a class="studio-lead-link" href="daw.html?tab=base" data-testid="open-basic">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-arrow-left"></use></svg>
+            <span>Композитор</span>
+          </a>
+          <span class="studio-lead-tag">v2 · свободный таймлайн</span>
+        </p>
+      </div>
+    </div>
+
+    <section class="daw-studio studio-shell" id="studio" aria-labelledby="studio-title">
+      <header class="daw-studio-bar">
+        <div class="daw-studio-brand">
+          <span class="daw-studio-mark" aria-hidden="true"><svg class="daw-icon"><use href="#daw-i-waves"></use></svg></span>
+          <div>
+            <p class="daw-eyebrow">Генеративная студия · Песочница</p>
+            <h2 id="studio-title">Пульт песочницы</h2>
+          </div>
+        </div>
+        <p class="daw-save" id="studio-save">
+          <span class="daw-save-dot" aria-hidden="true"></span>
+          <span id="studio-save-status" data-testid="save-status" role="status" aria-live="polite">Готовим студию…</span>
+        </p>
+      </header>
+
+      <p class="daw-notice" id="studio-notice" role="alert" hidden></p>
+
+      <!-- Транспорт -->
+      <section class="daw-transport studio-transport" aria-labelledby="studio-transport-title">
+        <h3 class="daw-sr-only" id="studio-transport-title">Транспорт</h3>
+        <div class="daw-transport-main">
+          <button type="button" class="daw-btn daw-btn-play" id="st-play" data-testid="play" aria-label="Слушать с текущей позиции" aria-keyshortcuts="Space P">
+            <svg class="daw-icon" aria-hidden="true"><use id="st-play-icon" href="#daw-i-play"></use></svg>
+            <span id="st-play-label">Слушать</span>
+          </button>
+          <button type="button" class="daw-btn daw-btn-square" id="st-stop" data-testid="stop" aria-label="Стоп — остановить и вернуться в начало" title="Стоп (Esc)" aria-keyshortcuts="Escape">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-stop"></use></svg>
+            <span class="daw-btn-caption">Стоп</span>
+          </button>
+          <button type="button" class="daw-btn daw-btn-square" id="st-loop" data-testid="loop" aria-pressed="false" aria-label="Цикл: повторять трек по кругу" title="Повторять по кругу (L)" aria-keyshortcuts="L">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-loop"></use></svg>
+            <span class="daw-btn-caption">Цикл</span>
+          </button>
+        </div>
+        <div class="daw-readout studio-readout">
+          <div class="daw-readout-top">
+            <span class="daw-readout-kicker">Позиция</span>
+            <span class="studio-mode" id="st-mode" data-testid="transport-mode">Остановлено</span>
+          </div>
+          <div class="daw-position" id="st-position" data-testid="position" aria-live="off">
+            <span class="daw-pos-main" id="st-pos-main">Такт 01 · доля 1</span>
+            <span class="daw-pos-sub" id="st-pos-sub">01.1 / 20 тактов</span>
+          </div>
+        </div>
+        <div class="daw-transport-side studio-transport-side">
+          <label class="daw-knob" for="st-master">Мастер <output id="st-master-out" for="st-master">85%</output>
+            <input type="range" id="st-master" data-testid="master-volume" min="0" max="100" step="1" value="85" aria-label="Общая громкость (мастер)">
+          </label>
+          <button type="button" class="daw-btn daw-btn-export studio-btn-wav" id="st-export" data-testid="export" aria-label="Скачать WAV — трек без сжатия" title="WAV — без сжатия (PCM 16 бит, 44,1 кГц, стерео)">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-download"></use></svg>
+            <span id="st-export-label">Скачать WAV</span>
+          </button>
+          <button type="button" class="daw-btn daw-btn-export studio-btn-mp3" id="st-export-mp3" data-testid="export-mp3" aria-label="Скачать MP3 — 192 кбит/с" title="MP3 — 192 кбит/с, кодируется в браузере (LAME/lamejs)">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-download"></use></svg>
+            <span id="st-export-mp3-label">Скачать MP3</span>
+          </button>
+          <button type="button" class="daw-btn daw-btn-export studio-btn-flac" id="st-export-flac" data-testid="export-flac" aria-label="Скачать FLAC — сжатый WAV без потерь" title="FLAC — сжатый WAV без потерь (~50–55% размера)">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-download"></use></svg>
+            <span id="st-export-flac-label">Скачать FLAC</span>
+          </button>
+        </div>
+        <div class="studio-seek-row">
+          <label class="studio-seek-label" for="st-seek">Перемотка</label>
+          <input type="range" id="st-seek" data-testid="seek" min="0" max="80" step="0.25" value="0" aria-label="Позиция считывающей головки, доли" aria-valuetext="Такт 1, доля 1">
+          <span class="studio-seek-note" aria-hidden="true">клик по линейке или перетаскивание головки — тоже перемотка</span>
+          <button type="button" class="studio-help-btn" id="st-help" data-testid="hotkeys-help" aria-label="Справка" aria-haspopup="dialog" aria-keyshortcuts="? F1" title="Справка (?, F1)"><span aria-hidden="true">?</span><span>Справка</span></button>
+        </div>
+      </section>
+
+      <!-- Звук и основа -->
+      <section class="studio-base" aria-labelledby="studio-base-title">
+        <div class="daw-section-head studio-base-head">
+          <div>
+            <h3 id="studio-base-title">Основа и звучание</h3>
+          </div>
+          <p class="daw-section-note">Смена тембра меняет только звучание, не пересобирая клипы. «Собрать основу» заменяет клипы и устанавливает тональность, лад и темп выбранного тембра.</p>
+        </div>
+
+        <div class="studio-style-field">
+          <label class="daw-field studio-style-select" for="st-style">
+              <span class="daw-field-label">Тембр</span>
+            <select id="st-style" data-testid="style-select" aria-label="Тембр студии" aria-describedby="st-style-meta"></select>
+          </label>
+          <p class="studio-style-meta" id="st-style-meta" data-testid="style-meta">100 BPM · ля минор</p>
+          <button type="button" class="daw-btn studio-timbre-open" id="st-timbre-open" data-testid="timbre-builder-open" title="Открыть конструктор тембров: собери свой звук из готовой основы">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-spark"></use></svg>
+            <span>Конструктор тембров</span>
+          </button>
+        </div>
+
+        <div class="daw-fields studio-base-fields">
+          <label class="daw-field daw-field-bpm" for="st-bpm">
+            <span class="daw-field-label">Темп <output id="st-bpm-out" for="st-bpm">100 BPM</output></span>
+            <input type="range" id="st-bpm" data-testid="bpm" min="72" max="150" step="1" value="100" aria-label="Темп в ударах в минуту">
+          </label>
+          <label class="daw-field" for="st-base-seed">
+            <span class="daw-field-label">Сид основы <span class="daw-hint">0–999999</span></span>
+            <span class="daw-seed-controls">
+              <input type="number" id="st-base-seed" data-testid="base-seed" min="0" max="999999" step="1" inputmode="numeric" autocomplete="off" value="4821" aria-label="Сид основы, целое число от 0 до 999999">
+              <button type="button" class="daw-btn daw-btn-dice" id="st-base-seed-dice" data-testid="base-seed-dice" aria-label="Случайный сид основы" title="Случайный сид основы (не пересобирает основу)">
+                <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-dice"></use></svg>
+              </button>
+            </span>
+          </label>
+          <label class="daw-field" for="st-base-bars">
+            <span class="daw-field-label">Длина основы <span class="daw-hint">тактов</span></span>
+            <select id="st-base-bars" data-testid="base-bars" aria-label="Длина основы, тактов" title="Сколько тактов будет у новой основы при «Собрать основу»"></select>
+          </label>
+          <label class="daw-field daw-field-wide" for="st-base-form">
+            <span class="daw-field-label">Форма основы <span class="daw-hint">как чередуются секции</span></span>
+            <select id="st-base-form" data-testid="base-form" aria-label="Форма основы"></select>
+          </label>
+        </div>
+
+        <div class="studio-base-actions">
+          <button type="button" class="daw-btn daw-btn-primary" id="st-build-base" data-testid="build-base">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-spark"></use></svg>
+            <span>Собрать основу</span>
+          </button>
+          <button type="button" class="daw-btn" id="st-clear-clips" data-testid="clear-clips">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-minus"></use></svg>
+            <span>Очистить клипы</span>
+          </button>
+          <button type="button" class="daw-btn studio-btn-reset" id="st-reset" data-testid="reset">
+            <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-reset"></use></svg>
+            <span>Сбросить студию</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Таймлайн -->
+      <section class="studio-arrange" aria-labelledby="studio-timeline-title">
+        <div class="daw-section-head studio-arrange-head">
+          <div>
+            <h3 id="studio-timeline-title">Таймлайн</h3>
+          </div>
+          <div class="studio-tl-tools">
+          <label class="studio-delete-pref studio-tl-delete-pref">
+            <input type="checkbox" id="st-delete-without-confirm" data-testid="delete-without-confirm">
+            <span>Удалять клипы без подтверждения</span>
+          </label>
+            <div class="studio-zoom-ctl" role="group" aria-label="Масштаб таймлайна">
+              <button type="button" class="studio-bars-btn" id="st-zoom-out" data-testid="zoom-out" aria-label="Уменьшить масштаб таймлайна — видно больше тактов" title="Уменьшить масштаб">
+                <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-minus"></use></svg>
+              </button>
+              <output class="studio-zoom-count" id="st-zoom-count" data-testid="zoom-level" aria-live="polite" aria-label="Масштаб: пикселей на такт">72 px</output>
+              <button type="button" class="studio-bars-btn" id="st-zoom-in" data-testid="zoom-in" aria-label="Увеличить масштаб таймлайна — клипы крупнее" title="Увеличить масштаб">
+                <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-plus"></use></svg>
+              </button>
+            </div>
+            <div class="studio-bars-ctl" role="group" aria-label="Длина таймлайна">
+              <button type="button" class="studio-bars-btn" id="st-bars-remove" data-testid="bars-remove" aria-label="Убрать 4 такта">
+                <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-minus"></use></svg>
+              </button>
+              <output class="studio-bars-count" id="st-bars-count" data-testid="bars-count" data-bars="20" aria-live="polite">20 тактов</output>
+              <button type="button" class="studio-bars-btn" id="st-bars-add" data-testid="bars-add" aria-label="Добавить 4 такта">
+                <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-plus"></use></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p class="studio-tl-hint" id="st-tl-hint">Клипы можно перетаскивать горизонтально и вертикально, разрешаются пересечения. Нажимай на клип, чтобы править его в «Редакторе клипов». Нажимай на линейку сверху, чтобы двигать ползунок проигрывателя.</p>
+        <div class="studio-timeline-scroll" id="st-timeline-scroll" data-testid="timeline-scroll" tabindex="0" role="region" aria-label="Таймлайн студии: дорожки и клипы. Прокручивается по горизонтали; стрелки двигают считывающую головку.">
+          <div class="studio-timeline" id="st-timeline" data-testid="timeline" style="--bars: 20"></div>
+        </div>
+        <div class="studio-tl-legend" aria-label="Обозначения таймлайна">
+          <span class="studio-legend-item"><span class="studio-legend-swatch" aria-hidden="true"></span> клип дорожки</span>
+          <span class="studio-legend-item"><span class="studio-legend-swatch is-edited" aria-hidden="true"></span> «правлено» — события менялись вручную</span>
+          <span class="studio-legend-item"><span class="studio-legend-ms" aria-hidden="true">M</span> заглушить · <span class="studio-legend-ms" aria-hidden="true">S</span> солировать</span>
+          <span class="studio-legend-item studio-legend-mobile">На телефоне листай таймлайн вбок; поля «Начало» и «Дорожка» в «Редакторе клипов» — запасной способ двигать клип.</span>
+        </div>
+      </section>
+
+      <div class="studio-lower">
+        <!-- Генератор -->
+        <section class="studio-generator" id="clip-generator" aria-labelledby="studio-gen-title">
+          <div class="studio-panel-head">
+            <h3 id="studio-gen-title">Генератор клипов</h3>
+          </div>
+        <p class="studio-panel-note">Сгенерированные клипы и секции устанавливаются в текущую позицию ползунка проигрывателя.</p>
+
+          <div class="studio-gen-fields">
+            <label class="daw-field" for="st-gen-track">
+              <span class="daw-field-label">Дорожка</span>
+              <select id="st-gen-track" data-testid="gen-track" aria-label="Дорожка нового клипа"></select>
+            </label>
+            <label class="daw-field" for="st-gen-character">
+              <span class="daw-field-label">Характер</span>
+              <select id="st-gen-character" data-testid="gen-character" aria-label="Характер нового клипа"></select>
+            </label>
+            <label class="daw-field" for="st-gen-bars">
+              <span class="daw-field-label">Длина</span>
+              <select id="st-gen-bars" data-testid="gen-bars" aria-label="Длина клипа в тактах">
+                <option value="1">1 такт</option>
+                <option value="2" selected>2 такта</option>
+                <option value="4">4 такта</option>
+                <option value="8">8 тактов</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="studio-gen-seed-row">
+            <label class="daw-field studio-gen-seed" for="st-gen-seed">
+              <span class="daw-field-label">Сид клипа <span class="daw-hint">0–999999</span></span>
+              <span class="daw-seed-controls">
+                <input type="number" id="st-gen-seed" data-testid="gen-seed" min="0" max="999999" step="1" inputmode="numeric" autocomplete="off" value="123456" aria-label="Сид клипа, целое число от 0 до 999999">
+                <button type="button" class="daw-btn daw-btn-dice" id="st-gen-seed-dice" data-testid="gen-seed-dice" aria-label="Случайный сид клипа" title="Случайный сид">
+                  <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-dice"></use></svg>
+                </button>
+              </span>
+            </label>
+          </div>
+
+          <div class="studio-gen-sliders">
+            <label class="daw-field" for="st-gen-density">
+              <span class="daw-field-label">Плотность <output id="st-gen-density-out" for="st-gen-density">62%</output></span>
+              <input type="range" id="st-gen-density" data-testid="gen-density" min="0" max="100" step="1" value="62" aria-label="Плотность событий, проценты">
+            </label>
+            <label class="daw-field" for="st-gen-variation">
+              <span class="daw-field-label">Вариация <output id="st-gen-variation-out" for="st-gen-variation">45%</output></span>
+              <input type="range" id="st-gen-variation" data-testid="gen-variation" min="0" max="100" step="1" value="45" aria-label="Вариация рисунка, проценты">
+            </label>
+          </div>
+
+          <div class="studio-gen-preview" id="st-gen-preview" data-testid="gen-preview" aria-live="polite">
+            <div class="studio-gen-pattern" id="st-gen-pattern">
+              <p class="studio-panel-empty">Готовим превью…</p>
+              <div class="studio-audition-head" id="st-gen-audition-head" data-testid="gen-audition-head" aria-hidden="true" hidden></div>
+            </div>
+            <p class="studio-gen-meta">
+              <span id="st-gen-count" data-testid="gen-events-count">— событий</span>
+              <span class="studio-gen-algo" id="st-gen-algorithm" data-testid="gen-algorithm">—</span>
+            </p>
+          </div>
+
+          <div class="studio-gen-actions">
+            <button type="button" class="daw-btn studio-btn-audition studio-gen-audition" id="st-gen-audition" data-testid="gen-audition" aria-pressed="false" aria-label="Прослушать превью изолированно, по кругу" title="Прослушать текущее превью изолированно, в цикле">
+              <svg class="daw-icon" aria-hidden="true"><use id="st-gen-audition-icon" href="#daw-i-play"></use></svg>
+              <span id="st-gen-audition-label">Прослушать</span>
+            </button>
+            <button type="button" class="daw-btn daw-btn-primary studio-btn-add" id="st-gen-add" data-testid="gen-add" title="Добавить клип с текущим превью на выбранную дорожку в позицию считывающей головки">
+              <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-plus"></use></svg>
+              <span>Добавить клип</span>
+            </button>
+            <button type="button" class="daw-btn studio-gen-add-section" id="st-gen-add-section" data-testid="gen-add-section" title="Добавить секцию целиком: 6 клипов — по одному на каждую дорожку — в позицию считывающей головки. Удобно догенерировать основу, поставив головку в конец" aria-label="Добавить секцию целиком: 6 клипов, по одному на каждую дорожку">
+              <svg class="daw-icon" aria-hidden="true"><use href="#daw-i-plus"></use></svg>
+              <span>Добавить секцию целиком</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Редактор клипов -->
+        <section class="studio-inspector" id="clip-inspector" data-testid="clip-inspector" aria-labelledby="studio-inspector-title">
+          <div class="studio-panel-head">
+            <h3 id="studio-inspector-title">Редактор клипов</h3>
+          <label class="studio-note-notation" for="st-note-notation">
+            <span>Ноты:</span>
+            <select id="st-note-notation" data-testid="note-notation" aria-label="Отображение нот">
+              <option value="ru">Русская (до, ре, ми)</option>
+              <option value="west">Западная (C, D, E)</option>
+              <option value="german">Немецкая (C, D, H, B)</option>
+            </select>
+          </label>
+          </div>
+          <div id="st-inspector-body" class="studio-inspector-body">
+            <p class="studio-panel-empty">Студия загружается…</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- Учебный слой -->
+      <section class="studio-learn" aria-labelledby="studio-learn-title">
+        <div class="studio-learn-head">
+          <p class="daw-eyebrow daw-eyebrow-warm">Учебный слой</p>
+          <h3 id="studio-learn-title">Что нового и с чего начать</h3>
+          <p class="studio-learn-lead">«Песочница» — свободный таймлайн «Генеративной студии»: клипы можно двигать, накладывать и править по событиям, а считывающая головка слушается линейки, слайдера и клавиатуры. Тембр выбирается в списке слева, а при прослушивании по превью бежит локальная головка.</p>
+        </div>
+        <div class="studio-learn-grid">
+          <div class="studio-learn-route">
+            <h4 class="studio-mini-title">Короткий маршрут</h4>
+            <ol class="daw-route studio-route">
+              <li><span class="daw-route-num" aria-hidden="true">1</span><div><strong>Сгенерируй клип.</strong> Выбери дорожку, характер и длину в «Генераторе клипов», полистай плотность и вариацию и нажми «Добавить в playhead». Кубик у сида даёт новый случай и сразу обновляет превью. А «Добавить секцию целиком» поставит по клипу на все 6 дорожек разом — удобно догенерировать основу, поставив головку в конец.</div></li>
+              <li><span class="daw-route-num" aria-hidden="true">2</span><div><strong>Перетащи его.</strong> Тяни клип по времени (шаг — полдоли) и между дорожками: события сконвертируются под новую дорожку. Ctrl/Cmd+клик — выбрать несколько клипов, Shift+клик — добавить; тяни любой выделенный — сдвинется вся группа. На телефоне помогут поля «Начало» и «Дорожка» в «Редакторе клипов».</div></li>
+              <li><span class="daw-route-num" aria-hidden="true">3</span><div><strong>Передвинь playhead.</strong> Кликни или протяни по линейке, потяни головку, используй слайдер «Перемотка» или стрелки. Во время игры звук продолжается с новой позиции. В «Редакторе клипов» своя головка на полотне событий: тяни её или кликни по линейке полотна — перемотка внутри выбранного клипа.</div></li>
+              <li><span class="daw-route-num" aria-hidden="true">4</span><div><strong>Поправь событие на полотне.</strong> Кликни по пустому месту — появится нота, удар или FX. Тяни блок, чтобы сменить позицию и высоту, тяни за правый край — длительность; Delete или правый клик по блоку удаляет событие, «Очистить полотно» — сразу все события клипа. Ctrl/Cmd+клик — выбрать несколько событий, Shift+клик — добавить; тяни любое выделенное — они сдвинутся по времени вместе, Delete или ПКМ по выделенному удалит все выбранные. Точные значения — в панели выбранного события; «Сбросить события» вернёт сгенерированный рисунок. Звучащие сейчас ноты и клипы подсвечиваются.</div></li>
+              <li><span class="daw-route-num" aria-hidden="true">5</span><div><strong>Скачай результат.</strong> «Скачать WAV» — без сжатия, «Скачать MP3» — 192 кбит/с, «Скачать FLAC» — сжатый WAV без потерь. Экспорт берёт снимок партитуры и микшера и не останавливает игру. А кнопка «Прослушать» даёт изолированно услышать превью генератора или выбранный клип.</div></li>
+            </ol>
+          </div>
+          <div class="studio-learn-details">
+            <details class="daw-details" id="studio-glossary">
+              <summary>Словарь песочницы</summary>
+              <dl class="daw-glossary">
+                <dt>Клип</dt><dd>Партия одной дорожки со своим сидом, длиной, характером и событиями. Живёт в любом месте таймлайна; клипы могут пересекаться.</dd>
+                <dt>Считывающая головка</dt><dd>Playhead — вертикальная линия, откуда играет или начнёт играть трек. Её двигают линейкой, ручкой, слайдером «Перемотка» и стрелками.</dd>
+                <dt>Событие</dt><dd>Один удар, нота или звуковой эффект внутри клипа: позиция в долях от начала клипа, громкость, а для нот и FX — длительность.</dd>
+                <dt>«Правлено»</dt><dd>Бейдж означает, что события клипа меняли вручную. «Сбросить события» вернёт последний сгенерированный рисунок.</dd>
+                <dt>Конвертация дорожки</dt><dd>При переносе клипа на другую дорожку события переписываются под её тип: удар становится нотой, нота — эффектом и наоборот. Позиции и громкость сохраняются.</dd>
+                <dt>Авто-продление</dt><dd>Если клип или playhead выходит за правый край, таймлайн сам становится длиннее (до 64 тактов).</dd>
+                <dt>Основа</dt><dd>Готовая аранжировка из клипов, собранная по сиду и форме. «Собрать основу» заменяет клипы, но сохраняет микшер и мастер-громкость.</dd>
+                <dt>WAV и MP3</dt><dd>WAV — звук без сжатия; MP3 кодируется в браузере (LAME/lamejs, 192 кбит/с) и потому собирается чуть дольше.</dd>
+              </dl>
+            </details>
+            <details class="daw-details" id="studio-how">
+              <summary>Как это работает под капотом</summary>
+              <div class="daw-algo-list">
+                <p><strong>Клипы и события.</strong> Клип хранит события относительно своего начала. Партитура для звука собирается на лету: позиция события = начало клипа + позиция внутри клипа, дорожка и id клипа добавляются к каждому событию.</p>
+                <p><strong>Перетаскивание.</strong> Указатель мыши или пальца двигает блок по X и Y: X задаёт новое начало с шагом 0,5 доли, Y выбирает дорожку. На отпускании модель применяет сдвиг, при смене дорожки конвертирует события и при необходимости продлевает таймлайн.</p>
+                <p><strong>Звук.</strong> Web Audio планирует события по времени. Правка партитуры или темпа пересобирает звук с текущей позиции, а микшер (M/S, громкость дорожек и мастер) применяется сразу, без перезапуска.</p>
+                <p><strong>Сохранение.</strong> Проект целиком лежит в localStorage под отдельным ключом v2; выбор клипа, позиция головки и цикл не сохраняются. Битое хранилище заменяется новой заготовкой.</p>
+                <p><strong>Экспорт.</strong> WAV и MP3 рендерятся офлайн из одного снимка партитуры и микса; MP3-энкодер подгружается только в момент экспорта.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <aside class="daw-footnote" aria-label="Приватность, форматы и лицензии">
+      <p><strong>Всё происходит в браузере.</strong> Проект хранится только в этом браузере (localStorage, отдельный ключ песочницы), звук синтезируется Web Audio, а WAV, MP3 и FLAC собираются офлайн — без сервера, аккаунта и загрузок. Вернёшься позже — студия восстановит клипы, темп, тембр и микшер; выбранный клип, позиция головки и цикл начнутся заново.</p>
+      <p class="daw-footnote-small">WAV пишется без сжатия (PCM 16 бит, 44,1 кГц, стерео). MP3 кодируется в браузере библиотекой <strong>lamejs</strong> (LAME, лицензия LGPL-3.0, 192 кбит/с); кодировщик загружается динамически, поэтому MP3 собирается дольше WAV. FLAC — сжатый WAV без потерь (тот же PCM, ~50–55% размера WAV), кодируется в браузере. «Прослушать» в генераторе и инспекторе даёт изолированно услышать превью или выбранный клип, не трогая основной транспорт. «Песочница» — часть «Генеративной студии», учебный проект курса «Итерация-8»; <a class="footer-link" href="daw.html?tab=base">«Композитор»</a> остаётся рядом.</p>
+    </aside>
+
+    <noscript>
+      <p class="daw-noscript">Для работы песочницы нужен JavaScript. Включи его в настройках браузера и обнови страницу.</p>
+    </noscript>
+  </main>
+
+  <footer class="site-footer">
+    <p class="wrap">Специ<a class="admin-dot" href="admin.html" aria-label="Админка" style="text-decoration:none">а</a>льный <a class="footer-link" href="about.html">курс</a> «Итерация-8». <a class="footer-link" href="https://gpo.tusur.ru/chairs/9/projects/1637" target="_blank" rel="noopener noreferrer">Проект ГПО ЭМИС-2003 «Процедурная генерация игрового контента»</a>, <a class="footer-link" href="https://tusur.ru" target="_blank" rel="noopener noreferrer">ТУСУР</a>, <span data-year>2026</span>. Все права защищены.</p>
+  </footer>
+
+  <div class="daw-toast" id="studio-toast" data-testid="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <dialog class="studio-help-dialog" id="st-help-dialog" data-testid="hotkeys-dialog" aria-labelledby="st-help-title">
+    <div class="studio-help-head">
+      <div>
+        <p class="daw-eyebrow">Справка</p>
+        <h2 id="st-help-title">Горячие клавиши</h2>
+      </div>
+      <button type="button" class="studio-help-close" id="st-help-close" data-testid="hotkeys-close" aria-label="Закрыть справку" title="Закрыть (Esc)">×</button>
+    </div>
+    <div class="studio-help-body">
+      <dl class="studio-help-list">
+        <div><dt><kbd>Пробел</kbd> / <kbd>P</kbd></dt><dd>Играть / пауза</dd></div>
+        <div><dt><kbd>L</kbd></dt><dd>Цикл: повторять трек по кругу</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Стоп и возврат в начало (в полотне событий сначала снимает выбор события)</dd></div>
+        <div><dt><kbd>←</kbd> / <kbd>→</kbd></dt><dd>Перемотка на 1 долю</dd></div>
+        <div><dt><kbd>Shift</kbd> + <kbd>←</kbd> / <kbd>→</kbd></dt><dd>Перемотка на 1 такт (4 доли)</dd></div>
+        <div><dt><kbd>Home</kbd></dt><dd>В начало трека</dd></div>
+        <div><dt><kbd>?</kbd> / <kbd>F1</kbd></dt><dd>Эта справка</dd></div>
+      </dl>
+      <p class="studio-help-sub">Где клавиши не срабатывают</p>
+      <p class="studio-help-note">Когда фокус в поле ввода, списке или на кнопке/ссылке — клавиши принадлежат элементу. Клавиши работают в «Песочнице» (эта вкладка) и в «Композиторе». В полотне событий свои действия: <kbd>←</kbd>/<kbd>→</kbd> — позиция, <kbd>↑</kbd>/<kbd>↓</kbd> — строка (нота, удар, FX), <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> — длительность, <kbd>Enter</kbd>/<kbd>Пробел</kbd> — выбрать, <kbd>Delete</kbd>/<kbd>Backspace</kbd> — удалить, <kbd>Esc</kbd> — снять выбор. Ручка на линейке полотна — перемотка по клипу: <kbd>←</kbd>/<kbd>→</kbd> ±0.25 доли, <kbd>Home</kbd>/<kbd>End</kbd> — начало/конец. Правый клик по событию удаляет его (а по выделенному из нескольких — все выбранные). Множественный выбор: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+клик — переключить, <kbd>Shift</kbd>+клик — добавить; тяни любое выделенное событие — сдвинутся все, у клипов — ещё и по дорожкам. <kbd>Delete</kbd>/<kbd>Backspace</kbd> удаляет выбранные события; на клипе в таймлайне — выбранные клипы. На таймлайне стрелки и <kbd>Enter</kbd>/<kbd>Пробел</kbd> работают с клипами и считывающей головкой.</p>
+      <p class="studio-help-note">Сочетания с <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>/<kbd>Alt</kbd> «Песочница» не перехватывает. В режиме вкладки хаба справку открывает сам хаб, а клавиши работают, когда фокус внутри студии.</p>
+    </div>
+  </dialog>
+
+  <script src="assets/js/nav.js" defer></script>
+  <script src="assets/js/footer.js" defer></script>
+  <script type="module">
+    import { guardPage } from "./assets/js/access.js"
+    if (await guardPage("daw-studio.html")) await import("./assets/js/studio/app.js")
+  </script>
+</body>
+</html>
