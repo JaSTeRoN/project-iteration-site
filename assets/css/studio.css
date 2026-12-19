@@ -3784,16 +3784,10 @@ body.studio-page,
   outline-offset: 2px;
 }
 .studio-tl-delete-pref {
-  flex: 1 1 230px;
-  max-width: 330px;
-  margin-right: auto;
-}
-@media (max-width: 900px) {
-  .studio-tl-delete-pref {
-    flex-basis: 100%;
-    max-width: none;
-    margin-right: 0;
-  }
+  flex: none;
+  max-width: none;
+  margin: 8px 0 0;
+  padding: 2px 0;
 }
 @media (max-width: 520px) {
   .studio-note-notation {
