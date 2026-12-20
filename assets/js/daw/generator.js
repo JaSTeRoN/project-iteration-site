@@ -297,12 +297,31 @@ export const STYLES = {
 
 export const KEYS = {
   C: { label: "До", semitone: 0 },
+  "C#": { label: "До-диез", semitone: 1 },
   D: { label: "Ре", semitone: 2 },
+  "D#": { label: "Ре-диез", semitone: 3 },
   E: { label: "Ми", semitone: 4 },
   F: { label: "Фа", semitone: 5 },
+  "F#": { label: "Фа-диез", semitone: 6 },
   G: { label: "Соль", semitone: 7 },
+  "G#": { label: "Соль-диез", semitone: 8 },
   A: { label: "Ля", semitone: 9 },
+  "A#": { label: "Ля-диез", semitone: 10 },
   B: { label: "Си", semitone: 11 },
+}
+
+export const KEY_IDS = Object.keys(KEYS)
+
+/**
+ * Сдвинуть тональность по модулю 12 (диезная запись, без бемолей).
+ * Невалидный key → null; semitones — целое (trunc; нечисловое → 0).
+ */
+export function shiftKey(key, semitones) {
+  if (!KEYS[key]) return null
+  const raw = toFinite(semitones)
+  const step = raw === null ? 0 : Math.trunc(raw)
+  const index = KEY_IDS.indexOf(key)
+  return KEY_IDS[(((index + step) % KEY_IDS.length) + KEY_IDS.length) % KEY_IDS.length]
 }
 
 export const SCALES = {

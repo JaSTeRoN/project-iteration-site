@@ -3817,3 +3817,31 @@ body.studio-page,
     line-height: 1.4;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* v2.10: компактная подсказка о транспонировании под легендой таймлайна */
+/* ------------------------------------------------------------------ */
+
+.studio-transpose-note {
+  margin: 4px 0 2px;
+  color: var(--daw-dim);
+  font-size: 0.72rem;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+
+.studio-transpose-note kbd {
+  font-size: 0.68rem;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+}
+
+@media (max-width: 620px) {
+  .studio-transpose-note {
+    font-size: 0.7rem;
+    line-height: 1.4;
+  }
+}

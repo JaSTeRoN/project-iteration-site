@@ -74,6 +74,10 @@ import {
   toggleSolo,
   setTrackVolume,
   setMaster,
+  transposeComposition,
+  transposeClips,
+  transposeEvents,
+  shiftKey,
 } from "../assets/js/studio/model.js"
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -255,6 +259,7 @@ test("константы и обязательные экспорты studio/mod
     "normalizeCustomTimbre", "setCustomTimbre", "clearCustomTimbre",
     "planClipGroupMove", "moveClips", "removeClips",
     "planEventGroupMove", "moveEvents", "removeEvents",
+    "transposeComposition", "transposeClips", "transposeEvents", "shiftKey",
   ]
   for (const name of fns) assert.equal(typeof Studio[name], "function", `экспорт ${name}`)
   assert.notEqual(STUDIO_STORAGE_KEY, "iteration8:daw:v1", "ключ localStorage отдельный от v1")
@@ -3931,4 +3936,531 @@ test("v2.9: 9 дорожек — палитры, section pack 9, fx-перехо
   tclip.events.sort((a, b) => a.beat - b.beat)
   tclip.generatedEvents = clone(tclip.events)
   assert.deepEqual(normalizeStudioProject(legacy), legacy, "legacy riser в texture остаётся валидным")
+})
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.10: транспонирование (вся композиция / клипы / события) и 12 тональностей
+// ────────────────────────────────────────────────────────────────────────────
+
+const hasMidi = (e) => e && typeof e === "object" && (typeof e.midi === "number" || Array.isArray(e.midi))
+
+function midiShifted(midi, shift) {
+  const one = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(127, v + shift)) : v)
+  return Array.isArray(midi) ? midi.map(one) : one(midi)
+}
+
+function shiftedEvent(src, shift) {
+  if (!src || typeof src !== "object" || src.midi === undefined || src.midi === null) return src
+  const nextMidi = midiShifted(src.midi, shift)
+  if (JSON.stringify(nextMidi) === JSON.stringify(src.midi)) return src
+  return { ...src, midi: nextMidi }
+}
+
+function changedInEvents(events, shift) {
+  return (Array.isArray(events) ? events : []).reduce((n, e) => n + (JSON.stringify(shiftedEvent(e, shift)) !== JSON.stringify(e) ? 1 : 0), 0)
+}
+
+function changedInProject(project, shift) {
+  return project.clips.reduce((n, c) => n + changedInEvents(c.events, shift), 0)
+}
+
+function festivalBase() {
+  return createStudioProject({ seed: 4821, style: "festival", form: "classic" })
+}
+
+test("v2.10 transposeComposition: вся композиция +1/−1, все типы событий, key, generatedEvents, edited", () => {
+  const timbre = { id: "my-timbre", name: "Мой фестиваль", baseStyle: "festival", patch: { brightness: 0.8, space: 0.7, bass: 0.6, punch: 0.4, shimmer: 0.9, drive: 0.2 } }
+  let base = festivalBase()
+  base = setCustomTimbre(base, timbre)
+  base = setMix(base, { trackId: "drums", volume: 0.4, muted: true, master: 0.5 })
+  const snapshot = clone(base)
+  const expected = changedInProject(base, 1)
+  assert.ok(expected > 200, `тональных событий достаточно: ${expected}`)
+  const res = transposeComposition(base, 1)
+  assert.deepEqual(base, snapshot, "вход не мутирован")
+  assert.equal(res.semitones, 1)
+  assert.equal(res.previousKey, "G")
+  assert.equal(res.key, "G#")
+  assert.equal(res.project.key, "G#")
+  assert.equal(res.changed, expected, "changed = число событий с изменённым midi")
+  for (const f of ["style", "scale", "bpm", "progression", "form", "seed", "bars", "nextClipId", "customTimbre", "mix", "version", "mode"]) {
+    assert.deepEqual(res.project[f], base[f], `поле ${f} сохранено`)
+  }
+  assert.ok(res.project.customTimbre && res.project.customTimbre.id === "my-timbre")
+  assert.equal(res.project.clips.length, base.clips.length)
+  res.project.clips.forEach((clip, ci) => {
+    const src = base.clips[ci]
+    for (const f of ["id", "trackId", "startBeat", "bars", "character", "seed", "density", "variation", "edited"]) {
+      assert.deepEqual(clip[f], src[f], `${clip.id}.${f} сохранён`)
+    }
+    assert.deepEqual(clip.events, src.events.map((e) => shiftedEvent(e, 1)), `${clip.id}: events +1`)
+    assert.deepEqual(clip.generatedEvents, src.generatedEvents.map((e) => shiftedEvent(e, 1)), `${clip.id}: generatedEvents +1`)
+  })
+  // Все типы: бас/гармония/клавишные/арп/мелодия/chime/drone сдвинуты; drums/perc/переходы — нет.
+  for (const t of ["bass", "chords", "keys", "arp", "melody", "texture"]) {
+    assert.ok(res.project.clips.some((c) => c.trackId === t && c.events.some((e) => e.midi !== undefined)), `${t}: есть midi`)
+  }
+  for (const c of res.project.clips.filter((c) => c.trackId === "drums" || c.trackId === "perc")) {
+    assert.deepEqual(c.events, clipById(base, c.id).events, `${c.trackId}: без изменений`)
+  }
+  for (const c of res.project.clips.filter((c) => c.trackId === "fx")) {
+    assert.deepEqual(c.events, clipById(base, c.id).events, "fx-переходы без изменений")
+    assert.ok(c.events.every((e) => e.midi === undefined))
+  }
+  const tex = res.project.clips.filter((c) => c.trackId === "texture")
+  assert.ok(tex.some((c) => c.events.some((e) => e.fx === "chime" && e.midi !== undefined)), "chime сдвинут")
+  assert.ok(tex.some((c) => c.events.some((e) => e.fx === "drone" && e.midi !== undefined)), "drone сдвинут")
+  assert.ok(tex.some((c) => c.events.some((e) => e.fx === "air" && e.midi === undefined)), "air без midi остаётся")
+  // compileStudioScore играет новые midi; key новый; beat/vel/порядок те же.
+  const oldScore = compileStudioScore(base)
+  const newScore = compileStudioScore(res.project)
+  assert.equal(newScore.key, "G#")
+  assert.equal(newScore.events.length, oldScore.events.length)
+  assert.deepEqual(newScore.events, oldScore.events.map((e) => shiftedEvent(e, 1)))
+  // Повторный +1 и −1: G→G#→A→G#→G; midi возвращаются.
+  const up2 = transposeComposition(res.project, 1)
+  assert.equal(up2.key, "A")
+  assert.equal(up2.previousKey, "G#")
+  assert.equal(up2.changed, changedInProject(res.project, 1))
+  const down1 = transposeComposition(up2.project, -1)
+  assert.equal(down1.key, "G#")
+  const down2 = transposeComposition(down1.project, -1)
+  assert.equal(down2.key, "G")
+  assert.equal(down2.previousKey, "G#")
+  assert.deepEqual(down2.project, base, "roundtrip +1+1−1−1 возвращает исходный проект")
+  // A → A# → A на night-дефолте.
+  const night = createStudioProject()
+  const n1 = transposeComposition(night, 1)
+  const n2 = transposeComposition(n1.project, -1)
+  assert.equal(n1.previousKey, "A")
+  assert.equal(n1.key, "A#")
+  assert.equal(n1.project.key, "A#")
+  assert.equal(n1.changed, changedInProject(night, 1))
+  assert.equal(n2.key, "A")
+  assert.deepEqual(n2.project, night)
+  // −1, trunc (2.9 → 2), key по модулю.
+  assert.equal(transposeComposition(base, -1).key, "F#")
+  const tr = transposeComposition(base, 2.9)
+  assert.equal(tr.semitones, 2)
+  assert.equal(tr.key, "A")
+  assert.deepEqual(tr.project.clips, transposeComposition(base, 2).project.clips)
+  // invalid semitones → клон, changed 0, key не меняется.
+  for (const bad of [0, NaN, undefined, null, "abc", Infinity, true, {}, []]) {
+    const r = transposeComposition(base, bad)
+    assert.equal(r.changed, 0, `semitones ${String(bad)}: changed 0`)
+    assert.equal(r.semitones, 0)
+    assert.equal(r.key, "G")
+    assert.equal(r.previousKey, "G")
+    assert.equal(r.project.key, "G")
+    assert.deepEqual(r.project, base)
+    assert.notEqual(r.project, base)
+  }
+  assert.throws(() => transposeComposition(null, 1), TypeError)
+  assert.throws(() => transposeComposition("x", 1), TypeError)
+  assert.throws(() => transposeComposition([], 1), TypeError)
+})
+
+test("v2.10 transposeComposition: clamp 0..127, массивы midi, add/regenerate/section/restore/reset после сдвига", () => {
+  // --- clamp + массивы midi на синтетическом одно-клиповом проекте ---
+  const mini = clone(festivalBase())
+  const clip = mini.clips.find((c) => c.trackId === "texture" && c.character === "chorus")
+  const synth = [
+    { kind: "note", beat: 0, dur: 0.25, midi: 0, vel: 0.7 },
+    { kind: "note", beat: 0.5, dur: 0.25, midi: 127, vel: 0.7 },
+    { kind: "note", beat: 1, dur: 0.25, midi: 126, vel: 0.7 },
+    { kind: "fx", beat: 1.5, dur: 1, fx: "chime", midi: [0, 63, 125, 999], vel: 0.5 },
+    { kind: "fx", beat: 2, dur: 1, fx: "chime", midi: [], vel: 0.5 },
+    { kind: "fx", beat: 3, dur: 1, fx: "drone", midi: 127, vel: 0.5 },
+    { kind: "fx", beat: 4, dur: 1, fx: "impact", vel: 0.6 },
+    { kind: "drum", beat: 5, drum: "kick", vel: 0.8 },
+  ]
+  clip.events = clone(synth)
+  clip.generatedEvents = clone(synth)
+  clip.edited = true
+  mini.clips = [clip]
+  const miniSnap = clone(mini)
+  const r = transposeComposition(mini, 5)
+  assert.deepEqual(mini, miniSnap, "вход не мутирован")
+  assert.equal(r.semitones, 5)
+  assert.equal(r.previousKey, "G")
+  assert.equal(r.key, "C")
+  assert.equal(r.changed, 3, "изменены: 0→5, 126→127, массив; 127/[]/без midi — нет")
+  const out = r.project.clips[0]
+  assert.deepEqual(out.events, [
+    { kind: "note", beat: 0, dur: 0.25, midi: 5, vel: 0.7 },
+    { kind: "note", beat: 0.5, dur: 0.25, midi: 127, vel: 0.7 },
+    { kind: "note", beat: 1, dur: 0.25, midi: 127, vel: 0.7 },
+    { kind: "fx", beat: 1.5, dur: 1, fx: "chime", midi: [5, 68, 127, 127], vel: 0.5 },
+    { kind: "fx", beat: 2, dur: 1, fx: "chime", midi: [], vel: 0.5 },
+    { kind: "fx", beat: 3, dur: 1, fx: "drone", midi: 127, vel: 0.5 },
+    { kind: "fx", beat: 4, dur: 1, fx: "impact", vel: 0.6 },
+    { kind: "drum", beat: 5, drum: "kick", vel: 0.8 },
+  ])
+  assert.deepEqual(out.generatedEvents, out.events, "generatedEvents сдвинут идентично")
+  assert.equal(out.edited, true, "edited не меняется")
+  // clamp вниз: 2→0 (changed), 0→0 (не changed); G −5 → D.
+  const mini2 = clone(mini)
+  mini2.clips[0].events = [
+    { kind: "note", beat: 0, dur: 0.25, midi: 2, vel: 0.7 },
+    { kind: "note", beat: 1, dur: 0.25, midi: 0, vel: 0.7 },
+  ]
+  mini2.clips[0].generatedEvents = clone(mini2.clips[0].events)
+  const d2 = transposeComposition(mini2, -5)
+  assert.deepEqual(d2.project.clips[0].events.map((e) => e.midi), [0, 0])
+  assert.equal(d2.changed, 1)
+  assert.equal(d2.key, "D")
+  // G −10 → A (по модулю 12), midi 0 → 0 (clamp), 5 → 0? 5−10=−5→0; 9→0? 9−10=−1→0; 15→5.
+  const mini3 = clone(mini)
+  mini3.clips[0].events = [
+    { kind: "note", beat: 0, dur: 0.25, midi: 5, vel: 0.7 },
+    { kind: "note", beat: 1, dur: 0.25, midi: 15, vel: 0.7 },
+  ]
+  mini3.clips[0].generatedEvents = clone(mini3.clips[0].events)
+  const d3 = transposeComposition(mini3, -10)
+  assert.deepEqual(d3.project.clips[0].events.map((e) => e.midi), [0, 5])
+  assert.equal(d3.changed, 2)
+  assert.equal(d3.key, "A")
+  // key по модулю: +13 = +1 по тональности, но midi +13; key G→G#.
+  const plus13 = transposeComposition(mini, 13)
+  assert.equal(plus13.key, "G#")
+  assert.equal(plus13.previousKey, "G")
+
+  // --- Консистентность после whole-comp: orig G → up A (+2) ---
+  const orig = festivalBase()
+  const up = transposeComposition(orig, 2)
+  assert.equal(up.key, "A")
+  const opts = { trackId: "melody", character: "chorus", bars: 2, seed: 11, density: 0.62, variation: 0.45, startBeat: 20 }
+  const added = addGeneratedClip(up.project, opts)
+  const newClip = added.clips.at(-1)
+  const newPreview = generateClipPreview(up.project, opts).events
+  const oldPreview = generateClipPreview(orig, opts).events
+  assert.deepEqual(newClip.events, newPreview, "addGeneratedClip — в новой тональности")
+  assert.deepEqual(newPreview.map((e) => e.midi), oldPreview.map((e) => e.midi + 2), "мелодия в A = мелодия в G + 2")
+  assert.notDeepEqual(newClip.events, oldPreview, "не в старой тональности")
+  // regenerateClip — в новой тональности.
+  const melClip = up.project.clips.find((c) => c.trackId === "melody" && c.character === "chorus")
+  const regenOpts = { trackId: "melody", character: melClip.character, bars: melClip.bars, seed: 999, density: melClip.density, variation: melClip.variation }
+  const regenProject = regenerateClip(up.project, melClip.id, { seed: 999 })
+  const regenClip = clipById(regenProject, melClip.id)
+  const regenNew = generateClipPreview(up.project, regenOpts).events
+  const regenOld = generateClipPreview(orig, regenOpts).events
+  assert.equal(regenProject.key, "A")
+  assert.deepEqual(regenClip.events, regenNew, "regenerateClip — новый ключ")
+  assert.deepEqual(regenClip.generatedEvents, regenNew)
+  assert.deepEqual(regenNew.map((e) => e.midi), regenOld.map((e) => e.midi + 2), "регенерация в A = в G + 2")
+  assert.equal(regenClip.edited, false)
+  // addGeneratedSection — 9 клипов в новой тональности.
+  const sec = addGeneratedSection(up.project, { character: "chorus", bars: 2, seed: 77, startBeat: 24 })
+  const nine = sec.clips.slice(-9)
+  assert.equal(nine.length, 9)
+  assert.equal(sec.nextClipId, up.project.nextClipId + 9)
+  assert.equal(sec.key, "A")
+  for (const c of nine) {
+    const expected = generateClipPreview(up.project, { trackId: c.trackId, character: "chorus", bars: 2, seed: 77, density: c.density, variation: c.variation }).events
+    assert.deepEqual(c.events, expected, `${c.trackId}: новая тональность`)
+    assert.ok(c.events.length > 0)
+  }
+  const secMel = nine.find((c) => c.trackId === "melody")
+  const secOld = generateClipPreview(orig, { trackId: "melody", character: "chorus", bars: 2, seed: 77, density: secMel.density, variation: secMel.variation }).events
+  assert.deepEqual(secMel.events.map((e) => e.midi), secOld.map((e) => e.midi + 2))
+  // «Сбросить события» после whole-comp возвращает сдвинутый generatedEvents (новая тональность).
+  const targetClip = up.project.clips.find((c) => c.trackId === "melody" && c.character === "chorus")
+  const editedAfter = updateEvent(up.project, targetClip.id, 0, { vel: 0.5 })
+  const restored = restoreClipEvents(editedAfter, targetClip.id)
+  assert.equal(clipById(restored, targetClip.id).edited, false)
+  assert.deepEqual(clipById(restored, targetClip.id).events, targetClip.generatedEvents, "restore = сдвинутый generated")
+  assert.deepEqual(restored, up.project, "restore после whole-comp = транспонированный проект")
+  assert.equal(restored.key, "A")
+  assert.notDeepEqual(clipById(restored, targetClip.id).events, clipById(orig, targetClip.id).events, "не исходная тональность")
+  // reset после whole-comp — сброс к стилю (G), классика, 20 тактов.
+  const rst = resetStudioProject(up.project)
+  assert.equal(rst.key, "G")
+  assert.equal(rst.form, "classic")
+  assert.equal(rst.bars, 20)
+  assert.deepEqual(rst, createStudioProject({ style: "festival" }), "reset = свежая основа стиля")
+  assertStudioProject(rst, "reset after transpose")
+})
+
+test("v2.10 transposeClips: выбранные клипы, только events, generated нет, edited, key не меняется", () => {
+  const base = festivalBase()
+  const snapshot = clone(base)
+  const melody = base.clips.find((c) => c.trackId === "melody" && c.character === "chorus")
+  const keysClip = base.clips.find((c) => c.trackId === "keys")
+  const drumsClip = base.clips.find((c) => c.trackId === "drums" && c.character === "chorus")
+  const percClip = base.clips.find((c) => c.trackId === "perc" && c.character === "chorus")
+  const fxClip = base.clips.find((c) => c.trackId === "fx" && c.character === "chorus")
+  const textureClip = base.clips.find((c) => c.trackId === "texture" && c.character === "chorus")
+  assert.ok(melody && keysClip && drumsClip && percClip && fxClip && textureClip)
+  assert.ok(melody.events.length > 0 && melody.events.every((e) => typeof e.midi === "number"))
+
+  // 1) один клип (строкой): events +1, generatedEvents нет, edited=true, key тот же.
+  const one = transposeClips(base, melody.id, 1)
+  assert.deepEqual(base, snapshot, "вход не мутирован")
+  assert.equal(one.semitones, 1)
+  assert.deepEqual(one.clipIds, [melody.id])
+  assert.equal(one.project.key, "G")
+  assert.equal(one.changed, melody.events.length)
+  const moved = clipById(one.project, melody.id)
+  assert.equal(moved.edited, true)
+  assert.deepEqual(moved.events, melody.events.map((e) => shiftedEvent(e, 1)))
+  assert.deepEqual(moved.generatedEvents, melody.generatedEvents, "generatedEvents не сдвинут")
+  assert.equal(moved.generatedEvents[0].midi, melody.events[0].midi)
+  for (const c of one.project.clips) if (c.id !== melody.id) assert.deepEqual(c, clipById(base, c.id), "остальные клипы не тронуты")
+
+  // 2) несколько: mixed (melody, keys, texture — тональные; drums, perc, fx — нет), дубли/неизвестные игнорируются.
+  const ids = [melody.id, keysClip.id, drumsClip.id, percClip.id, fxClip.id, textureClip.id, "nope", melody.id]
+  const multi = transposeClips(base, ids, -1)
+  assert.deepEqual(multi.clipIds, [melody.id, keysClip.id, drumsClip.id, percClip.id, fxClip.id, textureClip.id], "уникальные существующие id в порядке входа")
+  assert.equal(multi.project.key, "G")
+  assert.equal(multi.semitones, -1)
+  const expectedChanged = changedInEvents(melody.events, -1) + changedInEvents(keysClip.events, -1) + changedInEvents(textureClip.events, -1)
+  assert.equal(multi.changed, expectedChanged)
+  for (const id of [melody.id, keysClip.id, textureClip.id]) {
+    const c = clipById(multi.project, id)
+    const src = clipById(base, id)
+    assert.equal(c.edited, true, `${id}: edited=true (изменён)`)
+    assert.deepEqual(c.events, src.events.map((e) => shiftedEvent(e, -1)), `${id}: events −1`)
+    assert.deepEqual(c.generatedEvents, src.generatedEvents, `${id}: generatedEvents исходный`)
+  }
+  for (const id of [drumsClip.id, percClip.id, fxClip.id]) {
+    const c = clipById(multi.project, id)
+    const src = clipById(base, id)
+    assert.equal(c.edited, src.edited, `${id}: unpitched → edited не меняется`)
+    assert.deepEqual(c.events, src.events, `${id}: без изменений`)
+    assert.deepEqual(c.generatedEvents, src.generatedEvents)
+  }
+  for (const c of multi.project.clips) if (!multi.clipIds.includes(c.id)) assert.deepEqual(c, clipById(base, c.id), "невыбранные не тронуты")
+  for (const f of ["key", "style", "scale", "bpm", "progression", "form", "seed", "bars", "nextClipId", "customTimbre", "mix"]) {
+    assert.deepEqual(multi.project[f], base[f], `поле ${f} сохранено`)
+  }
+
+  // 3) drums-only / fx-only / perc-only → changed 0, клон без изменений.
+  for (const [id, label] of [[drumsClip.id, "drums"], [fxClip.id, "fx"], [percClip.id, "perc"]]) {
+    const r = transposeClips(base, [id], 3)
+    assert.equal(r.changed, 0, `${label}: changed 0`)
+    assert.equal(r.semitones, 3)
+    assert.deepEqual(r.clipIds, [id])
+    assert.deepEqual(r.project, base, `${label}: проект без изменений`)
+    assert.notEqual(r.project, base)
+  }
+
+  // 4) повтор +1: events сдвигаются дальше (на +2), generatedEvents — исходный, edited=true.
+  const twice = transposeClips(one.project, [melody.id], 1)
+  assert.equal(twice.changed, changedInEvents(melody.events, 2))
+  const c2 = clipById(twice.project, melody.id)
+  assert.deepEqual(c2.events, melody.events.map((e) => shiftedEvent(e, 2)))
+  assert.deepEqual(c2.generatedEvents, melody.generatedEvents)
+  assert.equal(c2.edited, true)
+
+  // 5) restore возвращает исходный (несдвинутый) generated; key не менялся.
+  const restored = restoreClipEvents(one.project, melody.id)
+  assert.equal(clipById(restored, melody.id).edited, false)
+  assert.deepEqual(clipById(restored, melody.id).events, melody.generatedEvents)
+  assert.deepEqual(clipById(restored, melody.id).generatedEvents, melody.generatedEvents)
+  assert.equal(restored.key, "G")
+  assert.deepEqual(restored, base, "restore после clip-transpose возвращает исходный проект")
+
+  // 6) edited: у уже отредактированного клипа без midi edited сохраняется; тональный остаётся edited=true.
+  const ebase = updateEvent(base, melody.id, 0, { vel: 0.5 })
+  assert.equal(clipById(ebase, melody.id).edited, true)
+  const onlyDrums = transposeClips(ebase, [drumsClip.id], 1)
+  assert.equal(onlyDrums.changed, 0)
+  assert.equal(clipById(onlyDrums.project, drumsClip.id).edited, false, "drums edited не меняется")
+  assert.equal(clipById(onlyDrums.project, melody.id).edited, true, "невыбранный edited сохраняется")
+  const editedMelody = transposeClips(ebase, [melody.id], 1)
+  assert.equal(editedMelody.changed, changedInEvents(clipById(ebase, melody.id).events, 1))
+  assert.equal(clipById(editedMelody.project, melody.id).edited, true)
+  assert.deepEqual(clipById(editedMelody.project, melody.id).generatedEvents, melody.generatedEvents, "generated — исходный снимок")
+
+  // 7) invalid: пусто/мусор/неизвестные → клон, changed 0; semitones 0/NaN → клон.
+  for (const bad of [[], ["nope"], null, undefined, "nope", [42, null], {}, 42]) {
+    const r = transposeClips(base, bad, 2)
+    assert.equal(r.changed, 0)
+    assert.deepEqual(r.clipIds, [])
+    assert.equal(r.semitones, 2)
+    assert.deepEqual(r.project, base)
+  }
+  for (const s of [0, NaN, "abc", null, undefined, Infinity]) {
+    const r = transposeClips(base, [melody.id], s)
+    assert.equal(r.changed, 0)
+    assert.equal(r.semitones, 0)
+    assert.deepEqual(r.project, base)
+    assert.deepEqual(r.clipIds, [melody.id])
+  }
+  assert.throws(() => transposeClips(null, [melody.id], 1), TypeError)
+  assert.throws(() => transposeClips("x", melody.id, 1), TypeError)
+  // строка-одиночный id
+  const strRes = transposeClips(base, melody.id, 1)
+  assert.deepEqual(strRes.clipIds, [melody.id])
+  assert.equal(strRes.changed, melody.events.length)
+})
+
+test("v2.10 transposeEvents: выбранные события, порядок/индексы, generated нет, unpitched, массивы", () => {
+  const base = festivalBase()
+  const snapshot = clone(base)
+  const melody = base.clips.find((c) => c.trackId === "melody" && c.character === "chorus")
+  const textureClip = base.clips.find((c) => c.trackId === "texture" && c.character === "chorus")
+  const drumsClip = base.clips.find((c) => c.trackId === "drums" && c.character === "chorus")
+  const fxClip = base.clips.find((c) => c.trackId === "fx" && c.character === "chorus")
+  assert.ok(melody && textureClip && drumsClip && fxClip)
+  assert.ok(melody.events.length >= 6)
+  assert.ok(melody.events.every((e) => typeof e.midi === "number"))
+
+  // 1) один индекс: меняется только выбранное событие; порядок/индексы те же.
+  const one = transposeEvents(base, melody.id, [0], 1)
+  assert.deepEqual(base, snapshot, "вход не мутирован")
+  assert.equal(one.semitones, 1)
+  assert.deepEqual(one.indexes, [0])
+  assert.equal(one.changed, 1)
+  assert.equal(one.project.key, "G")
+  const c1 = clipById(one.project, melody.id)
+  assert.equal(c1.edited, true)
+  assert.deepEqual(c1.events, melody.events.map((e, i) => (i === 0 ? shiftedEvent(e, 1) : e)), "только выбранное событие")
+  assert.equal(c1.events.length, melody.events.length)
+  assert.deepEqual(c1.events.map((e) => e.beat), melody.events.map((e) => e.beat), "порядок/индексы не изменились")
+  assert.deepEqual(c1.generatedEvents, melody.generatedEvents, "generatedEvents не тронут")
+  for (const c of one.project.clips) if (c.id !== melody.id) assert.deepEqual(c, clipById(base, c.id), "другие клипы не тронуты")
+
+  // 2) несколько индексов + дубли/невалидные: валидные уникальные в порядке входа [1,3,5].
+  const multi = transposeEvents(base, melody.id, [1, 3, 3, -1, 999, "5", 1.5, null, "abc"], -1)
+  assert.deepEqual(multi.indexes, [1, 3, 5])
+  assert.equal(multi.changed, 3)
+  assert.equal(multi.project.key, "G")
+  assert.deepEqual(multi.indexes, [...multi.indexes].sort((a, b) => a - b), "порядок индексов сохранён")
+  const cm = clipById(multi.project, melody.id)
+  assert.deepEqual(cm.events, melody.events.map((e, i) => ([1, 3, 5].includes(i) ? shiftedEvent(e, -1) : e)))
+  assert.deepEqual(cm.generatedEvents, melody.generatedEvents)
+  assert.equal(cm.edited, true)
+  assert.deepEqual(cm.events.map((e) => e.beat), melody.events.map((e) => e.beat), "порядок/индексы")
+
+  // 3) смешанные: texture — air (без midi) + chime (midi) + drone (midi); air пропускаются.
+  const airIdxs = textureClip.events.map((e, i) => (e.fx === "air" ? i : -1)).filter((i) => i >= 0)
+  const chimeIdxs = textureClip.events.map((e, i) => (e.fx === "chime" && e.midi !== undefined ? i : -1)).filter((i) => i >= 0).slice(0, 2)
+  const droneIdx = textureClip.events.findIndex((e) => e.fx === "drone")
+  assert.ok(airIdxs.length >= 1 && chimeIdxs.length >= 1 && droneIdx >= 0)
+  const mixedIdx = [...airIdxs, ...chimeIdxs, droneIdx]
+  const mixed = transposeEvents(base, textureClip.id, mixedIdx, 2)
+  assert.deepEqual(mixed.indexes, mixedIdx)
+  assert.equal(mixed.changed, chimeIdxs.length + 1, "air без midi пропущены; chime/drone сдвинуты")
+  const t2 = clipById(mixed.project, textureClip.id)
+  assert.deepEqual(t2.events, textureClip.events.map((e, i) => (mixedIdx.includes(i) && e.midi !== undefined ? shiftedEvent(e, 2) : e)), "только выбранные тональные события")
+  assert.deepEqual(t2.generatedEvents, textureClip.generatedEvents)
+  assert.equal(t2.edited, true)
+  assert.equal(mixed.project.key, "G")
+
+  // 4) только unpitched: drums / fx → changed 0, edited не меняется, проект равен base.
+  const drumsIdxs = drumsClip.events.map((e, i) => i).slice(0, 3)
+  const rd = transposeEvents(base, drumsClip.id, drumsIdxs, 1)
+  assert.equal(rd.changed, 0)
+  assert.equal(rd.semitones, 1)
+  assert.deepEqual(rd.indexes, drumsIdxs)
+  assert.deepEqual(rd.project, base, "drums: проект без изменений")
+  assert.equal(clipById(rd.project, drumsClip.id).edited, drumsClip.edited)
+  const fxIdxs = fxClip.events.map((e, i) => i)
+  const rf = transposeEvents(base, fxClip.id, fxIdxs, 1)
+  assert.equal(rf.changed, 0)
+  assert.deepEqual(rf.project, base, "fx-переходы: проект без изменений")
+  // ранее отредактированный drums-клип: edited=true сохраняется при changed 0.
+  const ebase = updateEvent(base, drumsClip.id, 0, { vel: 0.5 })
+  const rde = transposeEvents(ebase, drumsClip.id, [0], 1)
+  assert.equal(rde.changed, 0)
+  assert.equal(clipById(rde.project, drumsClip.id).edited, true)
+
+  // 5) повтор +1 на тот же индекс: сдвиг накапливается; generatedEvents — исходный.
+  const twice = transposeEvents(one.project, melody.id, [0], 1)
+  assert.equal(twice.changed, 1)
+  assert.deepEqual(clipById(twice.project, melody.id).events, melody.events.map((e, i) => (i === 0 ? shiftedEvent(e, 2) : e)))
+  assert.deepEqual(clipById(twice.project, melody.id).generatedEvents, melody.generatedEvents)
+
+  // 6) restore возвращает исходный клип; key не менялся.
+  const restored = restoreClipEvents(multi.project, melody.id)
+  assert.equal(clipById(restored, melody.id).edited, false)
+  assert.deepEqual(clipById(restored, melody.id).events, melody.generatedEvents)
+  assert.equal(restored.key, "G")
+  assert.deepEqual(restored, base, "restore после event-transpose возвращает исходный проект")
+
+  // 7) invalid: неизвестный клип, пустые/мусорные индексы, invalid semitones.
+  for (const [clipId, idxs] of [[null, [0]], [undefined, [0]], ["nope", [0]], [42, [0]]]) {
+    const r = transposeEvents(base, clipId, idxs, 1)
+    assert.equal(r.changed, 0)
+    assert.equal(r.semitones, 1)
+    assert.deepEqual(r.indexes, [])
+    assert.deepEqual(r.project, base)
+  }
+  for (const bad of [[], null, undefined, ["abc"], [-1], [9999], [1.5], {}]) {
+    const r = transposeEvents(base, melody.id, bad, 2)
+    assert.equal(r.changed, 0)
+    assert.equal(r.semitones, 2)
+    assert.deepEqual(r.indexes, [])
+    assert.deepEqual(r.project, base)
+  }
+  for (const s of [0, NaN, "abc", null, undefined, Infinity]) {
+    const r = transposeEvents(base, melody.id, [0], s)
+    assert.equal(r.changed, 0)
+    assert.equal(r.semitones, 0)
+    assert.deepEqual(r.indexes, [0])
+    assert.deepEqual(r.project, base)
+  }
+  assert.throws(() => transposeEvents(null, melody.id, [0], 1), TypeError)
+  assert.throws(() => transposeEvents("x", melody.id, [0], 1), TypeError)
+
+  // 8) массивы midi: событие с midi-массивом в texture; сдвигается только оно, generated — нет.
+  const arrEvent = { kind: "fx", beat: 7.5, dur: 1, fx: "chime", midi: [60, 64, 127], vel: 0.5 }
+  const withArr = clone(base)
+  const tc = clipById(withArr, textureClip.id)
+  tc.events.push(clone(arrEvent))
+  tc.generatedEvents.push(clone(arrEvent))
+  tc.edited = false
+  const idxArr = tc.events.length - 1
+  const rArr = transposeEvents(withArr, textureClip.id, [idxArr], 2)
+  assert.equal(rArr.changed, 1)
+  assert.deepEqual(clipById(rArr.project, textureClip.id).events[idxArr], { ...arrEvent, midi: [62, 66, 127] }, "массив midi сдвинут с clamp")
+  assert.deepEqual(clipById(rArr.project, textureClip.id).generatedEvents[idxArr].midi, [60, 64, 127], "generated массив не тронут")
+  assert.equal(clipById(rArr.project, textureClip.id).edited, true)
+})
+
+test("v2.10 studio: KEYS 12 / shiftKey, normalizeStudioProject и compile с диезами, customTimbre", () => {
+  assert.equal(Object.keys(KEYS).length, 12)
+  assert.equal(shiftKey("A", 1), "A#")
+  assert.equal(shiftKey("B", 1), "C")
+  assert.equal(shiftKey("C", -1), "B")
+  assert.equal(shiftKey("F#", 1), "G")
+  assert.equal(shiftKey("nope", 1), null)
+  const base = createStudioProject()
+  assert.equal(base.key, "A")
+  for (const key of ["C#", "D#", "F#", "G#", "A#"]) {
+    const raw = clone(base)
+    raw.key = key
+    const norm = normalizeStudioProject(raw)
+    assert.equal(norm.key, key, `${key}: normalizeStudioProject принимает диез`)
+    assert.deepEqual(norm, raw, `${key}: roundtrip`)
+    assert.equal(compileStudioScore(norm).key, key)
+    assertStudioProject(norm, `sharp key ${key}`)
+  }
+  const bad = clone(base)
+  bad.key = "H"
+  assert.equal(normalizeStudioProject(bad).key, "A", "невалидный ключ → style.key")
+  // Сдвинутый проект с диезом проходит roundtrip и играет новые midi.
+  const up = transposeComposition(base, 1)
+  assert.equal(up.project.key, "A#")
+  assert.deepEqual(normalizeStudioProject(up.project), up.project, "сдвинутый проект проходит roundtrip")
+  assert.equal(compileStudioScore(up.project).key, "A#")
+  assert.notDeepEqual(compileStudioScore(up.project).events, compileStudioScore(base).events)
+  // buildBaseProject берёт key стиля (натуральный), не key проекта.
+  const built = buildBaseProject(up.project, { seed: 4821, style: "night", form: "classic" })
+  assert.equal(built.key, "A")
+  // customTimbre + диез: key сохраняется, roundtrip валиден.
+  const timbre = { id: "t-sharp", name: "Диезный тембр", baseStyle: "festival", patch: { brightness: 0.7, space: 0.6, bass: 0.5, punch: 0.4, shimmer: 0.8, drive: 0.3 } }
+  const custom = setCustomTimbre(festivalBase(), timbre)
+  const ct = transposeComposition(custom, 1)
+  assert.equal(ct.project.key, "G#")
+  assert.equal(ct.project.style, "festival")
+  assert.deepEqual(ct.project.customTimbre, custom.customTimbre)
+  assert.deepEqual(normalizeStudioProject(ct.project), ct.project, "customTimbre + диез roundtrip")
+  assertStudioProject(ct.project, "custom + sharp")
+  // Крайние сдвиги: keys могут выйти за 48..88 (clamp 0..127) — normalize не откатывает.
+  const up12 = transposeComposition(base, 12)
+  assert.equal(up12.project.key, "A")
+  assert.deepEqual(normalizeStudioProject(up12.project), up12.project, "octave-shift keys проходит roundtrip")
+  assert.ok(compileStudioScore(up12.project).events.some((e) => e.track === "keys" && e.midi > 88), "keys после +12 могут быть >88")
 })

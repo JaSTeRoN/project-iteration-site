@@ -601,6 +601,7 @@ const state = {
   noteNotation: "ru",
   selectedClipIds: [],
   selectedEventIndexes: [],
+  lastTranspose: null,
   soundingSig: "",
   evSeekDrag: null,
   evSeekSuppressClick: false,
@@ -5084,6 +5085,8 @@ function onEventPointerUp(event) {
 /* --- Клавиатура полотна ------------------------------------------- */
 
 function handleEventGridKeyDown(event, target, grid) {
+  // v2.10: Alt+↑/↓ — транспонирование; обрабатывает onGlobalKeyDown (не полотно).
+  if (event.altKey) return
   const clip = getSelectedClip()
   if (!clip) return
   // v2.5: ручка головки полотна — своя клавиатура (←/→ ±0.25, Home/End)
@@ -5153,6 +5156,12 @@ function handleEventGridKeyDown(event, target, grid) {
   if ((key === "ArrowLeft" || key === "ArrowRight") && event.shiftKey) {
     if (isDrumLikeTrack(clip.trackId)) return
     handleEventDurationStep(key === "ArrowRight" ? 0.25 : -0.25, { focusBlock: true })
+    return
+  }
+  // v2.10: Shift+↑/↓ в полотне — тоже длительность (↑ +0.25, ↓ −0.25); у ударных/перкуссии её нет.
+  if ((key === "ArrowUp" || key === "ArrowDown") && event.shiftKey) {
+    if (isDrumLikeTrack(clip.trackId)) return
+    handleEventDurationStep(key === "ArrowUp" ? 0.25 : -0.25, { focusBlock: true })
     return
   }
   if (key === "ArrowLeft" || key === "ArrowRight") {
@@ -5582,6 +5591,8 @@ function finishSeekDrag(cancelled) {
 /* ------------------------------------------------------------------ */
 
 function onTimelineKeyDown(event) {
+  // v2.10: Alt+↑/↓ — транспонирование; обрабатывает onGlobalKeyDown (не таймлайн).
+  if (event.altKey) return
   const target = event.target
   if (!(target instanceof Element)) return
   const grip = target.closest(".studio-playhead-grip")
@@ -6581,6 +6592,11 @@ function isTextEntryTarget(el) {
   return !!el.closest('[contenteditable=""], [contenteditable="true"]')
 }
 
+/** v2.10: открыт конструктор тембров (его overlay монтируется в body). */
+function isTimbreBuilderOpen() {
+  return !!document.querySelector(".tmb-overlay, [data-testid='timbre-overlay'], [data-timbre-builder-root]")
+}
+
 function isInteractiveTarget(el) {
   if (!el || !(el instanceof Element)) return false
   return !!el.closest(
@@ -6594,6 +6610,88 @@ function isStudioOwnKeysTarget(el) {
   return !!el.closest("#st-timeline-scroll, #st-event-grid-scroll")
 }
 
+/**
+ * v2.10: транспонирование.
+ * Приоритет: выбранные события → выбранные клипы → вся композиция.
+ * whole=true (Alt+Shift) — всегда вся композиция, даже при выбранных событиях.
+ */
+function handleTranspose(semitones, options = {}) {
+  const project = state.project
+  if (!project) return
+  const step = Math.trunc(Number(semitones)) || 0
+  if (!step) return
+  const forceWhole = !!options.whole
+  const selectedClip = getSelectedClip()
+  const eventIndexes = forceWhole ? [] : getSelectedEventIndexes()
+  const clipIds = forceWhole ? [] : getSelectedClipIds()
+  let kind = "composition"
+  if (!forceWhole) {
+    if (eventIndexes.length && selectedClip) kind = "events"
+    else if (clipIds.length) kind = "clips"
+  }
+  const fnName = kind === "events" ? "transposeEvents" : kind === "clips" ? "transposeClips" : "transposeComposition"
+  const fn = typeof StudioModel[fnName] === "function" ? StudioModel[fnName] : null
+  const sign = step > 0 ? "+" : "−"
+  const abs = Math.abs(step)
+  let result
+  try {
+    if (!fn) throw new Error("функция транспонирования недоступна — обнови модуль модели")
+    if (kind === "events") result = fn(project, selectedClip.id, eventIndexes, step)
+    else if (kind === "clips") result = fn(project, clipIds, step)
+    else result = fn(project, step)
+  } catch (error) {
+    toast(`Не удалось транспонировать: ${errMessage(error)}`, "error")
+    return
+  }
+  if (!result || !result.project) {
+    toast("Не удалось транспонировать: модель не вернула проект.", "error")
+    return
+  }
+  const changed = Math.max(0, Number(result.changed) || 0)
+  const toastKind = changed > 0 ? "success" : "info"
+  let message = ""
+  if (kind === "composition") {
+    const keyId = result.key !== undefined && result.key !== null ? result.key : result.project.key
+    const keyInfo = KEYS[keyId]
+    const keyText = keyInfo && keyInfo.label ? keyInfo.label : String(keyId || "")
+    message = changed > 0
+      ? `Вся композиция: ${sign}${abs} полутон → «${keyText}». Изменено нот: ${changed}.`
+      : `Вся композиция: ${sign}${abs} полутон → «${keyText}». Нот для сдвига нет.`
+  } else if (kind === "clips") {
+    const prevClips = new Map(project.clips.map((clip) => [clip.id, clip]))
+    const ids = Array.isArray(result.clipIds) && result.clipIds.length ? result.clipIds : clipIds
+    let touched = 0
+    for (const id of ids) {
+      const before = prevClips.get(id)
+      const after = result.project.clips.find((clip) => clip.id === id)
+      if (before && after && JSON.stringify(before.events) !== JSON.stringify(after.events)) touched += 1
+    }
+    message = changed > 0
+      ? `Выделенные клипы: ${sign}${abs} полутон. Изменено нот: ${changed} (в ${touched} ${plural(touched, "клипе", "клипах", "клипах")}).`
+      : "В выделенных клипах нет нот для транспонирования: ударные, перкуссия и переходы не меняются."
+  } else {
+    message = changed > 0
+      ? `Выделенные события: ${sign}${abs} полутон. Изменено событий: ${changed}.`
+      : "Среди выбранных событий нет нот или колокольчиков для транспонирования."
+  }
+  state.lastTranspose = {
+    kind,
+    desired: step,
+    actual: Number.isFinite(Number(result.semitones)) ? Number(result.semitones) : step,
+    changed,
+    key: result.key !== undefined && result.key !== null ? result.key : null,
+    previousKey: result.previousKey !== undefined && result.previousKey !== null ? result.previousKey : null,
+  }
+  applyProject(result.project, {
+    sync: true,
+    save: true,
+    preserveClipSelection: true,
+    refreshPreview: kind === "composition",
+    toast: message,
+    toastKind,
+  })
+}
+
 function onGlobalKeyDown(event) {
   if (event.defaultPrevented) return
   // Открытая справка: Esc закрывает, остальные хоткеи не срабатывают.
@@ -6603,6 +6701,24 @@ function onGlobalKeyDown(event) {
       closeHelp()
     }
     return
+  }
+  // v2.10: Alt+↑/↓ — транспонирование (Alt+Shift — всегда вся композиция).
+  // Обрабатываем ДО Ctrl/Cmd/Alt-фильтра и до блокировок таймлайна/полотна/интерактивных
+  // элементов — работает с фокусом на таймлайне, клипе, полотне, ручке и пустом месте.
+  // В полях ввода/селектах/textarea/contenteditable — нативное поведение; в открытом
+  // конструкторе тембров и справке не срабатывает (справка обработана выше).
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    const isUp = event.key === "ArrowUp" || event.code === "ArrowUp"
+    const isDown = event.key === "ArrowDown" || event.code === "ArrowDown"
+    if (isUp || isDown) {
+      const altTarget = event.target instanceof Element ? event.target : null
+      if (isTextEntryTarget(altTarget)) return
+      if (isTimbreBuilderOpen()) return
+      event.preventDefault()
+      if (event.repeat) return
+      handleTranspose(isUp ? 1 : -1, { whole: !!event.shiftKey })
+      return
+    }
   }
   // Ctrl/Cmd/Alt-сочетания не перехватываем (Shift нужен для ? и Shift+стрелок).
   if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -6969,6 +7085,9 @@ function createDebugObject() {
     },
     get auditionScore() {
       return audition.lastScore ? JSON.parse(JSON.stringify(audition.lastScore)) : null
+    },
+    get lastTranspose() {
+      return state.lastTranspose ? JSON.parse(JSON.stringify(state.lastTranspose)) : null
     },
     get selectedEvent() {
       const sel = getSelectedEvent()

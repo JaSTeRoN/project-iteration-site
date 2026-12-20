@@ -14,6 +14,7 @@ import { makeRng } from "../assets/js/rng.js"
 import {
   STYLES,
   KEYS,
+  shiftKey,
   SCALES,
   FORMS,
   SECTION_TYPES,
@@ -344,7 +345,7 @@ function findProject(predicate, { style = "night", forms = ["classic", "wave", "
 //  Константы и теория
 // ────────────────────────────────────────────────────────────────────────────
 
-test("константы: 15 тембров, 7 тональностей, 5 ладов, 9 форм, 9 дорожек", () => {
+test("константы: 15 тембров, 12 тональностей, 5 ладов, 9 форм, 9 дорожек", () => {
   assert.deepEqual(Object.keys(STYLES), [
     "night", "forest", "battle", "cosmos", "noir", "cavern", "festival", "tundra",
     "ice", "arcade", "western", "bazaar", "lullaby", "cyber", "orchestra",
@@ -415,9 +416,13 @@ test("константы: 15 тембров, 7 тональностей, 5 ла�
   assert.deepEqual([STYLES.night.scale, STYLES.forest.scale, STYLES.battle.scale], ["minor", "dorian", "phrygian"])
   assert.deepEqual([STYLES.night.form, STYLES.forest.form, STYLES.battle.form], ["classic", "wave", "contrast"])
 
-  assert.deepEqual(Object.keys(KEYS), ["C", "D", "E", "F", "G", "A", "B"])
-  assert.deepEqual(Object.keys(KEYS).map((k) => KEYS[k].semitone), [0, 2, 4, 5, 7, 9, 11])
-  for (const key of Object.values(KEYS)) assert.ok(typeof key.label === "string" && key.label.length > 0)
+  assert.deepEqual(Object.keys(KEYS), ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"])
+  assert.deepEqual(Object.keys(KEYS).map((k) => KEYS[k].semitone), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+  assert.deepEqual(
+    Object.values(KEYS).map((k) => k.label),
+    ["До", "До-диез", "Ре", "Ре-диез", "Ми", "Фа", "Фа-диез", "Соль", "Соль-диез", "Ля", "Ля-диез", "Си"]
+  )
+  for (const style of Object.values(STYLES)) assert.ok(!String(style.key).includes("#"), `style.key ${style.key} остаётся натуральным`)
 
   assert.deepEqual(Object.keys(SCALES), ["major", "minor", "dorian", "phrygian", "pentatonic"])
   assert.deepEqual(SCALES.major.steps, [0, 2, 4, 5, 7, 9, 11])
@@ -2838,4 +2843,63 @@ test("v2.9: перкуссия, клавишные, FX-переходы; texture
   // Дефолт night/classic/4821: 6 переходов на 6 секций: reverse, reverse, impact, downlift, impact, downlift.
   const def = createProject({ seed: 4821, style: "night", form: "classic" })
   assert.deepEqual(compileScore(def).events.filter((e) => e.track === "fx").map((e) => e.fx), ["reverse", "reverse", "impact", "downlift", "impact", "downlift"])
+})
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.10: 12 тональностей, shiftKey, v1 с диезами
+// ────────────────────────────────────────────────────────────────────────────
+
+test("v2.10: 12 тональностей — shiftKey, v1 setKey/normalize с диезами", () => {
+  const ids = Object.keys(KEYS)
+  assert.equal(ids.length, 12)
+  for (let i = 0; i < 12; i += 1) {
+    const key = ids[i]
+    assert.equal(shiftKey(key, 0), key)
+    assert.equal(shiftKey(key, 1), ids[(i + 1) % 12], `${key}+1`)
+    assert.equal(shiftKey(key, -1), ids[(i + 11) % 12], `${key}−1`)
+    assert.equal(shiftKey(key, 12), key)
+    assert.equal(shiftKey(key, -13), ids[(i + 11) % 12])
+    assert.equal(shiftKey(key, 2.9), ids[(i + 2) % 12], "trunc")
+    assert.equal(KEYS[key].semitone, i)
+  }
+  assert.equal(shiftKey("H", 1), null)
+  assert.equal(shiftKey(null, 1), null)
+  assert.equal(shiftKey("C#", "abc"), "C#")
+  assert.equal(shiftKey("A", 1), "A#")
+  assert.equal(shiftKey("C", -1), "B")
+
+  const base = createProject({ seed: 4821, style: "night" })
+  assert.equal(compileScore(base).key, "A", "дефолт night остаётся A")
+  for (const key of ids) {
+    const p = setKey(base, key)
+    assert.equal(p.key, key)
+    const sc = compileScore(p)
+    assert.equal(sc.key, key)
+    assert.deepEqual(p.sections, base.sections, `${key}: структура не зависит от тональности`)
+    assert.ok(sc.events.length > 0)
+    for (const e of sc.events) {
+      if (e.track === "drums" || e.track === "perc" || e.track === "fx" || e.track === "texture") continue
+      assert.ok(Number.isInteger(e.midi) && e.midi >= 20 && e.midi <= 100, `${key}: midi ${e.midi}`)
+    }
+    // normalizeProject принимает диез/натурал и сохраняет ключ.
+    const raw = clone(p)
+    raw.key = key
+    const norm = normalizeProject(raw)
+    assert.equal(norm.key, key)
+    assert.deepEqual(compileScore(norm).events, sc.events, `${key}: normalize сохраняет звучание`)
+  }
+  // Диезные ключи реально меняют высоты относительно C; все 12 дают разные партитуры (по midi).
+  const signatures = new Set(ids.map((k) => JSON.stringify(compileScore(setKey(base, k)).events.map((e) => [e.track, e.beat, e.midi ?? null, e.drum ?? null, e.fx ?? null]))))
+  assert.equal(signatures.size, 12, "12 тональностей дают 12 разных партитур")
+  // v1 setKey с диезом работает во всех стилях.
+  for (const style of STYLE_IDS) {
+    const p = setKey(createProject({ seed: 7, style }), "F#")
+    assert.equal(p.key, "F#")
+    assert.equal(compileScore(p).key, "F#")
+  }
+  // normalizeProject: невалидный ключ → style.key; naturals и диезы валидны.
+  assert.equal(normalizeProject({ ...clone(base), key: "H" }).key, "A")
+  for (const key of ["G#", "D#", "A#", "C#", "F#"]) {
+    assert.equal(normalizeProject({ ...clone(base), key }).key, key)
+  }
 })

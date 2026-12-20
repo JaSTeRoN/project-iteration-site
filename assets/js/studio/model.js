@@ -14,6 +14,7 @@
 import {
   STYLES,
   KEYS,
+  shiftKey,
   SCALES,
   FORMS,
   SECTION_TYPES,
@@ -40,6 +41,9 @@ import {
   setTrackVolume as setDawTrackVolume,
   setMaster as setDawMaster,
 } from "../daw/model.js"
+
+// v2.10: shiftKey доступен и из studio/model.js (реэкспорт из generator.js).
+export { shiftKey }
 
 export const STUDIO_STORAGE_KEY = "iteration8:daw-studio:v2"
 export const STUDIO_MIN_BARS = 4
@@ -2064,7 +2068,9 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
     const defaultDur = DEFAULT_NOTE_DUR[trackId] ?? 0.5
     const baseDur = rawDur === null || rawDur <= 0 ? defaultDur : rawDur
     const dur = clampStoredDur(baseDur, beat, len)
-    out.push({ kind: "note", beat, dur, midi: trackId === "keys" ? Math.round(clamp(rawMidi, 48, 88)) : clampMidi(rawMidi), vel })
+    // v2.10: транспонирование может вывести keys за 48..88 (clamp 0..127) — normalize
+    // не должен «откатывать» такие ноты; диапазон 48..88 остаётся у генератора/addEvent.
+    out.push({ kind: "note", beat, dur, midi: clampMidi(rawMidi), vel })
   }
   return sortByBeat(out)
 }
@@ -2441,4 +2447,143 @@ export function removeEvents(project, clipId, indexes) {
   clips[ci] = clip
   next.clips = clips
   return next
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+//  v2.10: транспонирование (вся композиция / клипы / события)
+// ────────────────────────────────────────────────────────────────────────────
+
+function normalizeSemitones(value) {
+  const n = toFinite(value)
+  return n === null ? 0 : Math.trunc(n)
+}
+
+/**
+ * Сдвинуть высоту события: числовой midi или массив midi (каждый элемент),
+ * clamp 0..127. События без midi (drums/perc, air/riser/impact/reverse/downlift)
+ * не меняются. Если реально ничего не изменилось (например, clamp), возвращаем
+ * event: null — исходный объект переиспользуется. Возвращает { event, changed }.
+ */
+function shiftEventMidi(event, semitones) {
+  if (!isPlainObject(event) || event.midi === undefined || event.midi === null) return { event: null, changed: false }
+  const shiftOne = (v) => (typeof v === "number" && Number.isFinite(v) ? clamp(v + semitones, 0, 127) : v)
+  const midi = event.midi
+  if (Array.isArray(midi)) {
+    let changed = false
+    const next = midi.map((v) => {
+      const shifted = shiftOne(v)
+      if (shifted !== v) changed = true
+      return shifted
+    })
+    return changed ? { event: { ...event, midi: next }, changed: true } : { event: null, changed: false }
+  }
+  if (typeof midi !== "number" || !Number.isFinite(midi)) return { event: null, changed: false }
+  const shifted = shiftOne(midi)
+  return shifted === midi ? { event: null, changed: false } : { event: { ...event, midi: shifted }, changed: true }
+}
+
+/** Сдвинуть массив событий; changed — число событий, где изменился хотя бы один midi. */
+function transposeEventList(events, semitones) {
+  if (!Array.isArray(events)) return { events, changed: 0 }
+  let changed = 0
+  const out = events.map((event) => {
+    const res = shiftEventMidi(event, semitones)
+    if (res.changed) {
+      changed += 1
+      return res.event
+    }
+    return event
+  })
+  return { events: out, changed }
+}
+
+/**
+ * Транспонировать ВСЮ композицию: events и generatedEvents всех клипов
+ * сдвигаются на semitones (clamp 0..127; только события с midi), key проекта —
+ * shiftKey(key, semitones). edited не меняется; остальные поля сохраняются.
+ * changed — число событий в events, у которых реально изменился midi.
+ * semitones: целое (trunc); 0/NaN → клон, changed 0.
+ * Возвращает { project, changed, semitones, key, previousKey }.
+ */
+export function transposeComposition(project, semitones) {
+  requireProject(project, "transposeComposition")
+  const next = clone(project)
+  const step = normalizeSemitones(semitones)
+  const previousKey = project.key
+  let changed = 0
+  if (step !== 0) {
+    const clips = Array.isArray(next.clips) ? next.clips : []
+    for (const clip of clips) {
+      if (!clip || typeof clip !== "object") continue
+      // events — пользовательские события (по ним считаем changed);
+      // generatedEvents — снимок генерации, сдвигаем идентично (restore остаётся в новой тональности).
+      const ev = transposeEventList(clip.events, step)
+      clip.events = ev.events
+      changed += ev.changed
+      const gen = transposeEventList(clip.generatedEvents, step)
+      clip.generatedEvents = gen.events
+    }
+    const nextKey = shiftKey(previousKey, step)
+    if (nextKey) next.key = nextKey
+  }
+  return { project: next, changed, semitones: step, key: next.key, previousKey }
+}
+
+/**
+ * Транспонировать выбранные клипы: сдвигаются только events (тональные
+ * события), generatedEvents остаётся исходным снимком, key проекта не меняется.
+ * edited=true только у клипов с changed>0 (иначе edited не трогаем).
+ * clipIds — массив/строка; уникальные существующие id (неизвестные игнорируются).
+ * Возвращает { project, changed, clipIds, semitones }.
+ */
+export function transposeClips(project, clipIds, semitones) {
+  requireProject(project, "transposeClips")
+  const next = clone(project)
+  const step = normalizeSemitones(semitones)
+  const ids = uniqueClipIds(project, clipIds)
+  let changed = 0
+  if (step !== 0 && ids.length) {
+    const selected = new Set(ids)
+    const clips = Array.isArray(next.clips) ? next.clips : []
+    for (const clip of clips) {
+      if (!clip || typeof clip !== "object" || !selected.has(clip.id)) continue
+      const ev = transposeEventList(clip.events, step)
+      clip.events = ev.events
+      if (ev.changed > 0) {
+        clip.edited = true
+        changed += ev.changed
+      }
+    }
+  }
+  return { project: next, changed, clipIds: ids.slice(), semitones: step }
+}
+
+/**
+ * Транспонировать выбранные события клипа: сдвигаются только midi у событий
+ * с индексами indexes (уникальные валидные; тональные; без midi пропускаются).
+ * Остальные события, порядок/индексы, generatedEvents и key не меняются.
+ * edited=true только если changed>0. Возвращает { project, changed, indexes, semitones }.
+ */
+export function transposeEvents(project, clipId, indexes, semitones) {
+  requireProject(project, "transposeEvents")
+  const next = clone(project)
+  const step = normalizeSemitones(semitones)
+  const clips = Array.isArray(next.clips) ? next.clips : []
+  const clip = typeof clipId === "string" ? clips.find((c) => c && c.id === clipId) : null
+  let idxs = []
+  let changed = 0
+  if (clip && Array.isArray(clip.events)) {
+    idxs = normalizeIndexList(indexes).filter((i) => i >= 0 && i < clip.events.length)
+    if (step !== 0 && idxs.length) {
+      for (const i of idxs) {
+        const res = shiftEventMidi(clip.events[i], step)
+        if (res.changed) {
+          clip.events[i] = res.event
+          changed += 1
+        }
+      }
+    }
+  }
+  if (changed > 0) clip.edited = true
+  return { project: next, changed, indexes: idxs.slice(), semitones: step }
 }
