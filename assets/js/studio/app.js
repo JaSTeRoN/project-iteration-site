@@ -6579,6 +6579,13 @@ function hubCommand(action, value) {
       return seekByBeats(value)
     case "seek-home":
       return seekHome()
+    case "transpose": {
+      const details = value && typeof value === "object" ? value : { semitones: value }
+      const step = Math.trunc(Number(details.semitones)) || 0
+      if (!step) return false
+      handleTranspose(step, { whole: !!details.whole })
+      return true
+    }
     default:
       return false
   }

@@ -572,12 +572,27 @@
 
     // Горячие клавиши, когда фокус в родительском окне (после клика по
     // вкладке, нижней панели или шапке). Внутри iframe работают хоткеи студии.
-    document.addEventListener("keydown", (event) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
-      if (helpDialog && helpDialog.open) return
-      const target = event.target
-      if (isTypingTarget(target)) return
-      const interactive = isInteractiveTarget(target)
+document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey) return
+  if (helpDialog && helpDialog.open) return
+  const target = event.target
+  if (isTypingTarget(target)) return
+  // v2.10: транспонирование работает и когда фокус в родительском окне
+  // (после клика по вкладке/мини-бару) — пересылаем в «Песочницу».
+  if (event.altKey) {
+    if (current === "free") {
+      const isUp = event.key === "ArrowUp" || event.code === "ArrowUp"
+      const isDown = event.key === "ArrowDown" || event.code === "ArrowDown"
+      if (isUp || isDown) {
+        event.preventDefault()
+        if (event.repeat) return
+        command("transpose", { semitones: isUp ? 1 : -1, whole: !!event.shiftKey })
+        scheduleMiniSync()
+      }
+    }
+    return
+  }
+  const interactive = isInteractiveTarget(target)
       const code = event.code
       if (event.key === "?" || code === "F1") {
         event.preventDefault()
