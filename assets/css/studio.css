@@ -3845,3 +3845,100 @@ body.studio-page,
     line-height: 1.4;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* v2.11: блок «Файл композиции» (.gstudio.json)                        */
+/* ------------------------------------------------------------------ */
+
+.studio-project-file {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.13);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-project-file-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.studio-project-file-title {
+  color: var(--daw-dim);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.studio-project-file-note {
+  color: var(--daw-dim);
+  font-size: 0.68rem;
+  opacity: 0.85;
+}
+
+.studio-project-file-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.studio-project-btn {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 8px;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+.studio-project-btn .daw-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
+.studio-project-restore {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+  gap: 6px;
+}
+
+.studio-project-restore[hidden] {
+  display: none !important;
+}
+
+.studio-project-file-hint {
+  margin: 0;
+  color: var(--daw-dim);
+  font-size: 0.69rem;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+
+.studio-project-file-hint code {
+  font-size: 0.68rem;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+@media (max-width: 380px) {
+  .studio-project-file-actions {
+    grid-template-columns: 1fr;
+  }
+  .studio-project-btn {
+    min-height: 36px;
+    font-size: 0.74rem;
+  }
+}

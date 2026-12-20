@@ -1853,6 +1853,20 @@ export function clearClipEvents(project, clipId) {
 //  Партитура
 // ────────────────────────────────────────────────────────────────────────────
 
+/** v2.11: midi события — целое 0..127 или массив таких целых (после транспонирования). */
+function isValidMidiValue(value) {
+  if (typeof value === "number") return Number.isInteger(value) && value >= 0 && value <= 127
+  if (Array.isArray(value)) return value.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 127)
+  return false
+}
+
+/** Мягкая нормализация midi для normalizeStoredEvents: число или массив (число → clampMidi). */
+function normalizeStoredMidi(raw) {
+  if (Array.isArray(raw)) return raw.map((v) => { const n = toFinite(v); return clampMidi(n === null ? 60 : n) })
+  const n = toFinite(raw)
+  return n === null ? null : clampMidi(n)
+}
+
 function isValidStudioEvent(trackId, event) {
   if (!isPlainObject(event)) return false
   const beat = toFinite(event.beat)
@@ -1868,16 +1882,18 @@ function isValidStudioEvent(trackId, event) {
   if (dur === null || dur <= 0) return false
   if (trackId === "fx") {
     if (event.kind !== "fx" || !FX_KINDS.includes(event.fx)) return false
-    if (event.fx === "chime") return Number.isInteger(event.midi) && event.midi >= 0 && event.midi <= 127
+    if (event.fx === "chime") return isValidMidiValue(event.midi)
+    if (event.midi !== undefined) return isValidMidiValue(event.midi)
     return true
   }
   if (trackId === "texture") {
     if (event.kind !== "fx" || !FX_KINDS.includes(event.fx)) return false
-    if (event.fx === "chime") return Number.isInteger(event.midi) && event.midi >= 0 && event.midi <= 127
+    if (event.fx === "chime") return isValidMidiValue(event.midi)
+    if (event.midi !== undefined) return isValidMidiValue(event.midi)
     return true
   }
   if (!TRACK_IDS.includes(trackId)) return false
-  return event.kind === "note" && Number.isInteger(event.midi) && event.midi >= 0 && event.midi <= 127
+  return event.kind === "note" && isValidMidiValue(event.midi)
 }
 
 function compareText(a, b) {
@@ -2033,8 +2049,11 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
       const dur = clampStoredDur(baseDur, beat, len)
       const event = { kind: "fx", beat, dur, fx, vel }
       if (fx === "chime") {
-        const m = toFinite(raw.midi)
-        event.midi = m === null ? clampMidi(tonic + 24) : clampMidi(m)
+        const m = normalizeStoredMidi(raw.midi)
+        event.midi = m === null ? clampMidi(tonic + 24) : m
+      } else if (Array.isArray(raw.midi)) {
+        // v2.11: массивы midi (после транспонирования) сохраняем; нецелое число у не-chime, как и раньше, отбрасывается.
+        event.midi = normalizeStoredMidi(raw.midi)
       } else if (Number.isInteger(raw.midi) && raw.midi >= 0 && raw.midi <= 127) {
         event.midi = raw.midi
       }
@@ -2050,10 +2069,12 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
       const dur = clampStoredDur(baseDur, beat, len)
       const event = { kind: "fx", beat, dur, fx, vel }
       if (fx === "chime") {
-        const m = toFinite(raw.midi)
-        event.midi = m === null ? clampMidi(tonic + 24) : clampMidi(m)
-      } else if (Number.isInteger(raw.midi) && raw.midi >= 0 && raw.midi <= 127) {
+        const m = normalizeStoredMidi(raw.midi)
+        event.midi = m === null ? clampMidi(tonic + 24) : m
+      } else if (Array.isArray(raw.midi)) {
         // Необязательный midi для не-chime (например, drone на тонике) сохраняем.
+        event.midi = normalizeStoredMidi(raw.midi)
+      } else if (Number.isInteger(raw.midi) && raw.midi >= 0 && raw.midi <= 127) {
         event.midi = raw.midi
       }
       out.push(event)
@@ -2062,7 +2083,7 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
 
     // bass | chords | keys | arp | melody
     if (raw.kind !== "note") continue
-    const rawMidi = toFinite(raw.midi)
+    const rawMidi = normalizeStoredMidi(raw.midi)
     if (rawMidi === null) continue
     const rawDur = toFinite(raw.dur)
     const defaultDur = DEFAULT_NOTE_DUR[trackId] ?? 0.5
@@ -2070,7 +2091,7 @@ function normalizeStoredEvents(trackId, rawEvents, len, tonic) {
     const dur = clampStoredDur(baseDur, beat, len)
     // v2.10: транспонирование может вывести keys за 48..88 (clamp 0..127) — normalize
     // не должен «откатывать» такие ноты; диапазон 48..88 остаётся у генератора/addEvent.
-    out.push({ kind: "note", beat, dur, midi: clampMidi(rawMidi), vel })
+    out.push({ kind: "note", beat, dur, midi: rawMidi, vel })
   }
   return sortByBeat(out)
 }

@@ -726,6 +726,13 @@ function cacheDom() {
   dom.helpButton = byId("st-help")
   dom.helpDialog = byId("st-help-dialog")
   dom.helpClose = byId("st-help-close")
+
+  // v2.11: файл композиции (.gstudio.json)
+  dom.projectExport = byId("st-project-export")
+  dom.projectImport = byId("st-project-import")
+  dom.projectFile = byId("st-project-file")
+  dom.projectRestore = byId("st-project-restore")
+  dom.projectFileHint = dom.projectFile && dom.projectFile.closest ? dom.projectFile.closest(".studio-project-file") : null
 }
 
 /* ------------------------------------------------------------------ */
@@ -1343,13 +1350,38 @@ function scheduleSave() {
    iteration8:daw-studio:v2 не меняется. */
 const STUDIO_UI_STORAGE_KEY = `${STUDIO_STORAGE_KEY}:ui`
 
+/**
+ * v2.11: санитизированный снимок настроек генератора/основы для UI-prefs и файла композиции.
+ * Все поля приведены к допустимым значениям; используется и при экспорте, и при restore.
+ */
+function compositionUiSnapshot() {
+  const gen = state.gen || {}
+  return {
+    baseSeed: clamp(Math.trunc(Number(state.baseSeed) || 0), 0, 999999),
+    baseForm: FORMS[state.baseForm] ? state.baseForm : (FORMS[state.project && state.project.form] ? state.project.form : "classic"),
+    baseBars: clamp(Math.trunc(Number(state.baseBars) || (state.project && state.project.bars) || 20), STUDIO_MIN_BARS, STUDIO_MAX_BARS),
+    generator: {
+      trackId: TRACK_BY_ID.has(gen.trackId) ? gen.trackId : "melody",
+      character: SECTION_LABELS[gen.character] ? gen.character : "verse",
+      bars: [1, 2, 4, 8].includes(Number(gen.bars)) ? Number(gen.bars) : 2,
+      seed: clamp(Math.round(Number.isFinite(Number(gen.seed)) ? Number(gen.seed) : 0), 0, 999999),
+      density: clamp(Number.isFinite(Number(gen.density)) ? Number(gen.density) : 0.62, 0, 1),
+      variation: clamp(Number.isFinite(Number(gen.variation)) ? Number(gen.variation) : 0.45, 0, 1),
+    },
+  }
+}
+
 function saveUiPrefs() {
   if (!state.project) return
   try {
+    const ui = compositionUiSnapshot()
     localStorage.setItem(
       STUDIO_UI_STORAGE_KEY,
       JSON.stringify({
-        baseSeed: clamp(Math.trunc(Number(state.baseSeed) || 0), 0, 999999),
+        baseSeed: ui.baseSeed,
+        baseForm: ui.baseForm,
+        baseBars: ui.baseBars,
+        generator: ui.generator,
         projectSeed: Number(state.project.seed),
         deleteClipsWithoutConfirm: !!state.deleteClipsWithoutConfirm,
         noteNotation: state.noteNotation === "west" || state.noteNotation === "german" ? state.noteNotation : "ru",
@@ -1373,10 +1405,376 @@ function restoreUiPrefs(project) {
     }
     if (ui && Number.isFinite(Number(ui.baseSeed)) && Number(ui.projectSeed) === Number(project.seed)) {
       state.baseSeed = clamp(Math.trunc(Number(ui.baseSeed)), 0, 999999)
+      // v2.11: форма/длина основы и настройки генератора тоже переживают reload.
+      if (ui.baseForm && FORMS[ui.baseForm]) state.baseForm = ui.baseForm
+      if (Number.isFinite(Number(ui.baseBars))) {
+        const b = clamp(Math.trunc(Number(ui.baseBars)), STUDIO_MIN_BARS, STUDIO_MAX_BARS)
+        const allowed = new Set((Array.isArray(BASE_BARS_OPTIONS) ? BASE_BARS_OPTIONS : []).map((n) => Number(n)).filter((n) => Number.isFinite(n)))
+        if (!allowed.size || allowed.has(b)) {
+          state.baseBars = b
+          state.baseBarsSyncedFor = clamp(Math.trunc(Number(project.bars) || 20), STUDIO_MIN_BARS, STUDIO_MAX_BARS)
+        }
+      }
+    }
+    if (ui && ui.generator && typeof ui.generator === "object") {
+      const g = ui.generator
+      const cur = state.gen || {}
+      state.gen = {
+        trackId: TRACK_BY_ID.has(g.trackId) ? g.trackId : cur.trackId,
+        character: SECTION_LABELS[g.character] ? g.character : cur.character,
+        bars: [1, 2, 4, 8].includes(Number(g.bars)) ? Number(g.bars) : cur.bars,
+        seed: Number.isFinite(Number(g.seed)) ? clamp(Math.round(Number(g.seed)), 0, 999999) : cur.seed,
+        density: Number.isFinite(Number(g.density)) ? clamp(Number(g.density), 0, 1) : cur.density,
+        variation: Number.isFinite(Number(g.variation)) ? clamp(Number(g.variation), 0, 1) : cur.variation,
+      }
     }
   } catch {
     /* ignore */
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* v2.11: файл композиции .gstudio.json — экспорт, импорт, backup         */
+/* ------------------------------------------------------------------ */
+
+const STUDIO_IMPORT_BACKUP_KEY = "iteration8:daw-studio:v2:import-backup"
+const PROJECT_FILE_FORMAT_FALLBACK = "iteration8.generative-studio.composition"
+const PROJECT_FILE_MAX_BYTES_FALLBACK = 8 * 1024 * 1024
+let projectFileModule = undefined
+let projectImportBusy = false
+
+/** Модуль project-file.js грузим динамически (как конструктор тембров): без файла страница не падает. */
+async function getProjectFileModule() {
+  if (projectFileModule !== undefined) return projectFileModule
+  const url = new URL("./project-file.js", import.meta.url)
+  try {
+    const probe = await fetch(url.href, { cache: "no-store" })
+    if (!probe || !probe.ok) {
+      projectFileModule = null
+      return null
+    }
+  } catch {
+    projectFileModule = null
+    return null
+  }
+  try {
+    projectFileModule = await import(/* @vite-ignore */ url.href)
+  } catch {
+    projectFileModule = null
+  }
+  return projectFileModule
+}
+
+function keyLabelFor(project) {
+  const raw = project && project.key
+  const info = KEYS[raw]
+  return info && info.label ? info.label : String(raw || "")
+}
+
+function summarizeOpenedProject(project) {
+  const clips = Array.isArray(project && project.clips) ? project.clips : []
+  const events = clips.reduce((n, c) => n + (c && Array.isArray(c.events) ? c.events.length : 0), 0)
+  return { clips: clips.length, events, bars: Number(project && project.bars) || 0, keyLabel: keyLabelFor(project), styleName: timbreDisplayName(project) }
+}
+
+/** Слить импортируемые «Мои тембры» с локальными: по id импортируемый заменяет локальный, новые добавляются; активный — в списке. */
+function mergeImportedCustomTimbres(imported, activeCustom) {
+  const list = []
+  const index = new Map()
+  for (const raw of customTimbreList) {
+    const normalized = fallbackNormalizeCustomTimbre(raw)
+    if (normalized && !index.has(normalized.id)) {
+      index.set(normalized.id, list.length)
+      list.push(normalized)
+    }
+  }
+  for (const raw of Array.isArray(imported) ? imported : []) {
+    const normalized = fallbackNormalizeCustomTimbre(raw)
+    if (!normalized) continue
+    if (index.has(normalized.id)) list[index.get(normalized.id)] = normalized
+    else { index.set(normalized.id, list.length); list.push(normalized) }
+  }
+  if (activeCustom) {
+    const normalized = fallbackNormalizeCustomTimbre(activeCustom)
+    if (normalized && !index.has(normalized.id)) { index.set(normalized.id, list.length); list.push(normalized) }
+  }
+  return list
+}
+
+/** Сохранить список «Моих тембров» в localStorage (через модуль конструктора, иначе — fallback-формат). */
+async function persistCustomTimbresList(list) {
+  try {
+    const mod = await getTimbreBuilderModule()
+    if (mod && typeof mod.saveCustomTimbres === "function") {
+      mod.saveCustomTimbres(list)
+      return true
+    }
+  } catch (error) {
+    console.warn("[studio] saveCustomTimbres failed", error)
+  }
+  try {
+    localStorage.setItem(TIMBRES_STORAGE_KEY, JSON.stringify(list))
+    return true
+  } catch (error) {
+    console.warn("[studio] timbres fallback save failed", error)
+    return false
+  }
+}
+
+function readProjectBackupRaw() {
+  try {
+    const raw = localStorage.getItem(STUDIO_IMPORT_BACKUP_KEY)
+    if (!raw) return null
+    const obj = JSON.parse(raw)
+    return obj && typeof obj === "object" ? obj : null
+  } catch {
+    return null
+  }
+}
+
+/** Структурная проверка backup: {savedAt, file: envelope формата .gstudio.json}. */
+function getProjectBackupInfo() {
+  const wrapper = readProjectBackupRaw()
+  if (!wrapper || typeof wrapper !== "object") return null
+  let env = wrapper.file
+  if (typeof env === "string") {
+    try { env = JSON.parse(env) } catch { return null }
+  }
+  if (!env || typeof env !== "object") return null
+  const format = env.format === PROJECT_FILE_FORMAT_FALLBACK || (env.format && String(env.format).includes("generative-studio.composition"))
+  if (!format || env.kind !== "studio" || env.schemaVersion !== 1 || !env.project || typeof env.project !== "object") return null
+  return { savedAt: wrapper.savedAt || null, file: env }
+}
+
+function clearProjectBackup() {
+  try { localStorage.removeItem(STUDIO_IMPORT_BACKUP_KEY) } catch { /* ignore */ }
+}
+
+function updateProjectBackupButton() {
+  if (!dom.projectRestore) return
+  dom.projectRestore.hidden = !getProjectBackupInfo()
+}
+
+/** При загрузке: backup показываем только если он реально разбирается парсером; битый — чистим. */
+async function refreshProjectBackupState() {
+  const raw = readProjectBackupRaw()
+  if (!raw) {
+    try { if (localStorage.getItem(STUDIO_IMPORT_BACKUP_KEY)) clearProjectBackup() } catch { /* ignore */ }
+    updateProjectBackupButton()
+    return
+  }
+  let ok = false
+  const mod = await getProjectFileModule()
+  if (mod && typeof mod.parseCompositionFile === "function") {
+    try { const parsed = mod.parseCompositionFile(raw.file); ok = !!(parsed && parsed.ok) } catch { ok = false }
+  } else {
+    ok = !!getProjectBackupInfo()
+  }
+  if (!ok) clearProjectBackup()
+  updateProjectBackupButton()
+}
+
+/**
+ * Применить разобранный файл композиции: остановить звук, выставить UI-настройки,
+ * слить тембры, применить проект (selection — первый по умолчанию, playhead 0).
+ * Возвращает применённый проект; toast ставит applyProject.
+ */
+async function applyOpenedComposition(parsed, options = {}) {
+  if (!parsed || parsed.ok === false || !parsed.project) throw new Error("файл композиции не разобран")
+  const nextProject = parsed.project
+  const ui = sanitizeImportedUi(parsed)
+  const mergedTimbres = mergeImportedCustomTimbres(parsed.customTimbres, nextProject.customTimbre)
+  stopPlayback()
+  stopAudition({ silent: true })
+  // Всё, что можно вычислить заранее, вычисляем до изменения состояния.
+  const summary = summarizeOpenedProject(nextProject)
+  const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : []
+  const prefix = options.prefix || "Композиция открыта"
+  let toastText = `${prefix}: «${summary.styleName}» · ${summary.keyLabel} · ${summary.bars} ${barsWord(summary.bars)} · ${summary.clips} ${clipsWord(summary.clips)} · ${summary.events} ${eventsWord(summary.events)}.`
+  if (options.withWarnings && warnings.length) toastText += ` Замечаний: ${warnings.length}.`
+  // UI-состояние до applyProject, чтобы renderAll показал импортированные значения.
+  state.lastTranspose = null
+  state.baseSeed = ui.baseSeed
+  state.baseForm = ui.baseForm
+  state.baseBars = ui.baseBars
+  state.baseBarsSyncedFor = clamp(Math.trunc(Number(nextProject.bars) || 20), STUDIO_MIN_BARS, STUDIO_MAX_BARS)
+  state.gen = { ...ui.generator }
+  customTimbreList = mergedTimbres.map((t) => JSON.parse(JSON.stringify(t)))
+  renderStyleSelectOptions()
+  await persistCustomTimbresList(customTimbreList)
+  syncGenInputs()
+  applyProject(nextProject, {
+    selection: pickDefaultSelection(nextProject),
+    preserveClipSelection: false,
+    resetEvent: true,
+    sync: true,
+    save: true,
+    refreshPreview: true,
+    playhead: 0,
+    toast: toastText,
+    toastKind: "success",
+  })
+  syncGenInputs()
+  renderBaseControls()
+  saveUiPrefs()
+  try { flushSave() } catch { /* ignore */ }
+  updateProjectBackupButton()
+  return nextProject
+}
+
+/** UI-настройки из разобранного файла: значения уже санитизированы модулем, но проверяем и здесь. */
+function sanitizeImportedUi(parsed) {
+  const project = parsed.project || {}
+  const ui = parsed.ui && typeof parsed.ui === "object" ? parsed.ui : null
+  const seedFallback = clamp(Math.round(Number(project.seed) || 4821), 0, 999999)
+  const baseSeed = ui && Number.isFinite(Number(ui.baseSeed)) ? clamp(Math.trunc(Number(ui.baseSeed)), 0, 999999) : seedFallback
+  const baseForm = ui && FORMS[ui.baseForm] ? ui.baseForm : (FORMS[project.form] ? project.form : "classic")
+  const barsFallback = clamp(Math.trunc(Number(project.bars) || 20), STUDIO_MIN_BARS, STUDIO_MAX_BARS)
+  let baseBars = barsFallback
+  if (ui && Number.isFinite(Number(ui.baseBars))) {
+    const b = clamp(Math.trunc(Number(ui.baseBars)), STUDIO_MIN_BARS, STUDIO_MAX_BARS)
+    const allowed = new Set((Array.isArray(BASE_BARS_OPTIONS) ? BASE_BARS_OPTIONS : []).map((n) => Number(n)).filter((n) => Number.isFinite(n)))
+    baseBars = !allowed.size || allowed.has(b) ? b : barsFallback
+  }
+  const g = ui && ui.generator && typeof ui.generator === "object" ? ui.generator : {}
+  const generator = {
+    trackId: TRACK_BY_ID.has(g.trackId) ? g.trackId : "melody",
+    character: SECTION_LABELS[g.character] ? g.character : "verse",
+    bars: [1, 2, 4, 8].includes(Number(g.bars)) ? Number(g.bars) : 2,
+    seed: Number.isFinite(Number(g.seed)) ? clamp(Math.round(Number(g.seed)), 0, 999999) : seedFallback,
+    density: Number.isFinite(Number(g.density)) ? clamp(Number(g.density), 0, 1) : 0.62,
+    variation: Number.isFinite(Number(g.variation)) ? clamp(Number(g.variation), 0, 1) : 0.45,
+  }
+  return { baseSeed, baseForm, baseBars, generator }
+}
+
+async function handleProjectExport() {
+  if (!state.project) return
+  const mod = await getProjectFileModule()
+  if (!mod || typeof mod.buildCompositionFile !== "function" || typeof mod.compositionFileName !== "function") {
+    toast("Не удалось сохранить композицию: модуль файла проекта не загружен.", "error")
+    return
+  }
+  try {
+    const ui = compositionUiSnapshot()
+    const customTimbres = customTimbreList.map((t) => JSON.parse(JSON.stringify(t)))
+    const options = { ui, customTimbres }
+    const text = typeof mod.stringifyCompositionFile === "function"
+      ? mod.stringifyCompositionFile(state.project, options)
+      : JSON.stringify(mod.buildCompositionFile(state.project, options), null, 2)
+    const name = mod.compositionFileName(state.project)
+    const blob = new Blob([text], { type: "application/json;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = name
+    link.rel = "noopener"
+    link.style.display = "none"
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => { try { URL.revokeObjectURL(url) } catch { /* ignore */ } }, 1500)
+    const summary = summarizeOpenedProject(state.project)
+    toast(`Композиция сохранена в файл: ${name} (${summary.clips} клипов, ${summary.events} событий).`, "success")
+  } catch (error) {
+    toast(`Не удалось сохранить композицию: ${errMessage(error)}`, "error")
+  }
+}
+
+function handleProjectImportClick() {
+  if (dom.projectFile) dom.projectFile.click()
+}
+
+async function handleProjectFileChange(event) {
+  const input = event && event.target ? event.target : dom.projectFile
+  const files = input && input.files ? input.files : null
+  const file = files && files[0] ? files[0] : null
+  if (!file) { return }
+  try { if (input) input.value = "" } catch { /* ignore */ }
+  if (projectImportBusy) return
+  projectImportBusy = true
+  try {
+    const mod = await getProjectFileModule()
+    if (!mod || typeof mod.parseCompositionFile !== "function") {
+      toast("Не удалось открыть композицию: модуль файла проекта не загружен.", "error")
+      return
+    }
+    const maxBytes = Number.isFinite(Number(mod.MAX_COMPOSITION_FILE_BYTES)) ? Number(mod.MAX_COMPOSITION_FILE_BYTES) : PROJECT_FILE_MAX_BYTES_FALLBACK
+    if (file.size > maxBytes) {
+      toast(`Файл слишком большой (${(file.size / (1024 * 1024)).toFixed(1)} МБ). Максимум 8 МБ.`, "error")
+      return
+    }
+    let text = ""
+    try {
+      text = await file.text()
+    } catch (error) {
+      toast(`Не удалось прочитать файл: ${errMessage(error)}`, "error")
+      return
+    }
+    let parsed = null
+    try {
+      parsed = mod.parseCompositionFile(text)
+    } catch (error) {
+      parsed = { ok: false, error: errMessage(error) }
+    }
+    if (!parsed || !parsed.ok) {
+      toast(parsed && parsed.error ? parsed.error : "Не удалось открыть композицию: файл не подходит.", "error")
+      return
+    }
+    const ok = window.confirm(`Открыть композицию из файла «${file.name}»? Текущая композиция заменится; её можно будет вернуть кнопкой «Вернуть прежнюю».`)
+    if (!ok) return
+    // Backup текущей композиции — только последняя предыдущая, отдельным ключом (не автосейв).
+    try {
+      const previous = mod.buildCompositionFile(state.project, { ui: compositionUiSnapshot(), customTimbres: customTimbreList.map((t) => JSON.parse(JSON.stringify(t))) })
+      localStorage.setItem(STUDIO_IMPORT_BACKUP_KEY, JSON.stringify({ savedAt: new Date().toISOString(), file: previous }))
+    } catch (error) {
+      console.warn("[studio] project backup failed", error)
+    }
+    try {
+      await applyOpenedComposition(parsed, { prefix: "Композиция открыта", withWarnings: true })
+    } catch (error) {
+      toast(`Не удалось открыть композицию: ${errMessage(error)}`, "error")
+      return
+    }
+    await refreshProjectBackupState()
+  } finally {
+    projectImportBusy = false
+    if (input) { try { input.value = "" } catch { /* ignore */ } }
+  }
+}
+
+async function handleProjectRestoreBackup() {
+  const info = getProjectBackupInfo()
+  if (!info) {
+    updateProjectBackupButton()
+    toast("Прежняя композиция не найдена: резерв пуст.", "info")
+    return
+  }
+  const mod = await getProjectFileModule()
+  if (!mod || typeof mod.parseCompositionFile !== "function") {
+    toast("Не удалось вернуть прежнюю композицию: модуль файла проекта не загружен.", "error")
+    return
+  }
+  let parsed = null
+  try {
+    parsed = mod.parseCompositionFile(info.file)
+  } catch (error) {
+    parsed = { ok: false, error: errMessage(error) }
+  }
+  if (!parsed || !parsed.ok) {
+    clearProjectBackup()
+    updateProjectBackupButton()
+    toast(`Не удалось вернуть прежнюю композицию: ${parsed && parsed.error ? parsed.error : "резерв повреждён."}`, "error")
+    return
+  }
+  try {
+    await applyOpenedComposition(parsed, { prefix: "Возвращена предыдущая композиция", withWarnings: false })
+  } catch (error) {
+    toast(`Не удалось вернуть прежнюю композицию: ${errMessage(error)}`, "error")
+    return
+  }
+  clearProjectBackup()
+  updateProjectBackupButton()
 }
 
 function flushSave() {
@@ -2472,6 +2870,7 @@ function rerollGenSeed(showToast = true) {
   }
   state.gen.seed = seed
   if (dom.genSeed) dom.genSeed.value = String(seed)
+  saveUiPrefs()
   refreshPreviewNow()
   if (showToast) toast(`Новый сид: ${seed}. Превью пересчитано — жми «Добавить клип».`, "info")
 }
@@ -3546,6 +3945,7 @@ function handleBaseBarsChange(raw) {
   if (!Number.isFinite(n)) return
   state.baseBars = n
   if (dom.baseBars) dom.baseBars.value = String(n)
+  saveUiPrefs()
 }
 
 function handleBaseFormChange() {
@@ -3553,6 +3953,7 @@ function handleBaseFormChange() {
   if (FORMS[value]) state.baseForm = value
   // hint новой формы + текущая арка проекта (обновится после «Собрать основу»)
   renderBaseFormNote()
+  saveUiPrefs()
 }
 
 function handleBuildBase() {
@@ -6837,6 +7238,12 @@ function bindStaticEvents() {
   dom.clearClips.addEventListener("click", handleClearClips)
   dom.reset.addEventListener("click", handleReset)
 
+  // v2.11: файл композиции
+  if (dom.projectExport) dom.projectExport.addEventListener("click", handleProjectExport)
+  if (dom.projectImport) dom.projectImport.addEventListener("click", handleProjectImportClick)
+  if (dom.projectFile) dom.projectFile.addEventListener("change", handleProjectFileChange)
+  if (dom.projectRestore) dom.projectRestore.addEventListener("click", handleProjectRestoreBackup)
+
   dom.barsAdd.addEventListener("click", () => handleBarsDelta(4))
   dom.barsRemove.addEventListener("click", () => handleBarsDelta(-4))
   dom.zoomOut.addEventListener("click", () => handleZoom(-1))
@@ -6866,6 +7273,7 @@ function bindStaticEvents() {
     const value = dom.genTrack.value
     if (!TRACK_BY_ID.has(value)) return
     state.gen.trackId = value
+    saveUiPrefs()
     schedulePreview(140)
   })
   dom.genCharacter.addEventListener("change", () => {
@@ -6873,6 +7281,7 @@ function bindStaticEvents() {
     const value = dom.genCharacter.value
     if (!SECTION_LABELS[value]) return
     state.gen.character = value
+    saveUiPrefs()
     schedulePreview(140)
   })
   dom.genBars.addEventListener("change", () => {
@@ -6880,6 +7289,7 @@ function bindStaticEvents() {
     const value = Number(dom.genBars.value)
     if (![1, 2, 4, 8].includes(value)) return
     state.gen.bars = value
+    saveUiPrefs()
     schedulePreview(140)
   })
   dom.genSeed.addEventListener("input", () => {
@@ -6887,6 +7297,7 @@ function bindStaticEvents() {
     const n = Number(dom.genSeed.value)
     if (Number.isFinite(n) && String(dom.genSeed.value).trim() !== "") {
       state.gen.seed = clamp(Math.round(n), 0, 999999)
+      saveUiPrefs()
     }
   })
   dom.genSeed.addEventListener("change", () => {
@@ -6895,6 +7306,7 @@ function bindStaticEvents() {
     if (!Number.isFinite(n) || String(dom.genSeed.value).trim() === "") n = state.gen.seed
     state.gen.seed = clamp(Math.round(n), 0, 999999)
     dom.genSeed.value = String(state.gen.seed)
+    saveUiPrefs()
     schedulePreview(120)
   })
   dom.genSeedDice.addEventListener("click", () => rerollGenSeed(true))
@@ -6903,6 +7315,7 @@ function bindStaticEvents() {
     const pct = clamp(Math.round(Number(dom.genDensity.value) || 0), 0, 100)
     state.gen.density = pct / 100
     if (dom.genDensityOut) dom.genDensityOut.textContent = `${pct}%`
+    saveUiPrefs()
     schedulePreview(160)
   })
   dom.genVariation.addEventListener("input", () => {
@@ -6910,6 +7323,7 @@ function bindStaticEvents() {
     const pct = clamp(Math.round(Number(dom.genVariation.value) || 0), 0, 100)
     state.gen.variation = pct / 100
     if (dom.genVariationOut) dom.genVariationOut.textContent = `${pct}%`
+    saveUiPrefs()
     schedulePreview(160)
   })
   dom.genAdd.addEventListener("click", handleGenAdd)
@@ -7096,6 +7510,16 @@ function createDebugObject() {
     get lastTranspose() {
       return state.lastTranspose ? JSON.parse(JSON.stringify(state.lastTranspose)) : null
     },
+    get projectBackup() {
+      const info = getProjectBackupInfo()
+      return info ? JSON.parse(JSON.stringify(info)) : null
+    },
+    get hasProjectBackup() {
+      return !!getProjectBackupInfo()
+    },
+    get compositionUi() {
+      return compositionUiSnapshot()
+    },
     get selectedEvent() {
       const sel = getSelectedEvent()
       return sel ? { clipId: sel.clip.id, index: sel.index, event: JSON.parse(JSON.stringify(sel.ev)) } : null
@@ -7206,6 +7630,9 @@ async function init() {
   buildStaticControls()
   loadProject()
   await refreshCustomTimbres()
+  // v2.11: после restoreUiPrefs синхронизируем контролы генератора и кнопку backup
+  syncGenInputs()
+  await refreshProjectBackupState()
   // На узких экранах стартуем с обзорного масштаба (48 px/такт), чтобы было
   // видно больше тактов; пользователь может приблизить кнопкой «+».
   try {
