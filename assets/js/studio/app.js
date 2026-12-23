@@ -3087,26 +3087,26 @@ function buildInspector(clip) {
     className: "daw-btn studio-btn-audition",
     "data-testid": "clip-audition",
     "aria-pressed": "false",
-    "aria-label": "Play — слушать клип с текущей позиции",
-    title: "Play — слушать клип изолированно, с текущей позиции",
+    "aria-label": "Слушать — запустить клип с текущей позиции",
+    title: "Слушать — прослушать клип изолированно, с текущей позиции",
   })
-  playBtn.append(svgIcon("daw-i-play"), el("span", { "data-role": "audition-label", textContent: "Play" }))
+  playBtn.append(svgIcon("daw-i-play"), el("span", { "data-role": "audition-label", textContent: "Слушать" }))
   const pauseBtn = el("button", {
     type: "button",
     className: "daw-btn studio-btn-audition",
     "data-testid": "clip-audition-pause",
-    "aria-label": "Pause — приостановить прослушивание клипа",
-    title: "Pause — остановить на текущем месте",
+    "aria-label": "Пауза — приостановить прослушивание клипа",
+    title: "Пауза — остановить на текущем месте",
   })
-  pauseBtn.append(svgIcon("daw-i-pause"), el("span", { textContent: "Pause" }))
+  pauseBtn.append(svgIcon("daw-i-pause"), el("span", { textContent: "Пауза" }))
   const stopBtn = el("button", {
     type: "button",
     className: "daw-btn studio-btn-audition",
     "data-testid": "clip-audition-stop",
-    "aria-label": "Stop — остановить и вернуть в начало клипа",
-    title: "Stop — остановить и вернуть в начало клипа",
+    "aria-label": "Стоп — остановить и вернуть в начало клипа",
+    title: "Стоп — остановить и вернуть в начало клипа",
   })
-  stopBtn.append(svgIcon("daw-i-stop"), el("span", { textContent: "Stop" }))
+  stopBtn.append(svgIcon("daw-i-stop"), el("span", { textContent: "Стоп" }))
   auditionGroup.append(playBtn, pauseBtn, stopBtn)
   const dupBtn = el("button", { type: "button", className: "daw-btn", "data-testid": "clip-duplicate", title: "Дублировать клип сразу после оригинала" })
   dupBtn.append(svgIcon("daw-i-copy"), el("span", { textContent: "Дублировать" }))
@@ -6466,16 +6466,16 @@ function updateAuditionUi() {
   if (clipPlay) {
     clipPlay.disabled = !state.audioAvailable || !clipForButtons || clipPlaying || clipPending
     clipPlay.setAttribute("aria-pressed", String(clipPlaying))
-    clipPlay.setAttribute("aria-label", "Play — слушать клип с текущей позиции")
-    clipPlay.title = clipPlaying ? "Клип уже играет" : "Play — слушать клип изолированно, с текущей позиции"
+    clipPlay.setAttribute("aria-label", "Слушать — запустить клип с текущей позиции")
+    clipPlay.title = clipPlaying ? "Клип уже играет" : "Слушать — прослушать клип изолированно, с текущей позиции"
   }
   if (clipPause) {
     clipPause.disabled = !state.audioAvailable || !clipPlaying
-    clipPause.title = clipPlaying ? "Pause — остановить на текущем месте" : "Pause доступен во время прослушивания"
+    clipPause.title = clipPlaying ? "Пауза — остановить на текущем месте" : "Пауза доступна во время прослушивания"
   }
   if (clipStop) {
     clipStop.disabled = !clipForButtons
-    clipStop.title = "Stop — остановить и вернуть в начало клипа"
+    clipStop.title = "Стоп — остановить и вернуть в начало клипа"
   }
   updateAuditionHeads()
 }
