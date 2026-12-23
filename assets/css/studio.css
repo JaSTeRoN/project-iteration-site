@@ -2610,6 +2610,17 @@ body.studio-page,
 
 /* --- Кнопки изолированного прослушивания --------------------------- */
 
+.studio-audition-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.studio-insp-actions .studio-audition-controls .daw-btn {
+  flex: 0 1 auto;
+}
+
 .studio-btn-audition {
   border-color: rgba(143, 199, 255, 0.5);
   background: rgba(143, 199, 255, 0.1);

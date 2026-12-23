@@ -3077,17 +3077,37 @@ function buildInspector(clip) {
 
   // Действия с клипом
   const actions = el("div", { className: "studio-insp-actions" })
-  const auditionBtn = el("button", {
+  const auditionGroup = el("div", {
+    className: "studio-audition-controls",
+    role: "group",
+    "aria-label": "Прослушивание выбранного клипа",
+  })
+  const playBtn = el("button", {
     type: "button",
     className: "daw-btn studio-btn-audition",
     "data-testid": "clip-audition",
     "aria-pressed": "false",
-    "aria-label": "Прослушать клип изолированно, по кругу",
-    title: "Прослушать выбранный клип изолированно (в цикле)",
+    "aria-label": "Play — слушать клип с текущей позиции",
+    title: "Play — слушать клип изолированно, с текущей позиции",
   })
-  const auditionIcon = svgIcon("daw-i-play")
-  auditionIcon.setAttribute("data-role", "audition-icon")
-  auditionBtn.append(auditionIcon, el("span", { "data-role": "audition-label", textContent: "Прослушать клип" }))
+  playBtn.append(svgIcon("daw-i-play"), el("span", { "data-role": "audition-label", textContent: "Play" }))
+  const pauseBtn = el("button", {
+    type: "button",
+    className: "daw-btn studio-btn-audition",
+    "data-testid": "clip-audition-pause",
+    "aria-label": "Pause — приостановить прослушивание клипа",
+    title: "Pause — остановить на текущем месте",
+  })
+  pauseBtn.append(svgIcon("daw-i-pause"), el("span", { textContent: "Pause" }))
+  const stopBtn = el("button", {
+    type: "button",
+    className: "daw-btn studio-btn-audition",
+    "data-testid": "clip-audition-stop",
+    "aria-label": "Stop — остановить и вернуть в начало клипа",
+    title: "Stop — остановить и вернуть в начало клипа",
+  })
+  stopBtn.append(svgIcon("daw-i-stop"), el("span", { textContent: "Stop" }))
+  auditionGroup.append(playBtn, pauseBtn, stopBtn)
   const dupBtn = el("button", { type: "button", className: "daw-btn", "data-testid": "clip-duplicate", title: "Дублировать клип сразу после оригинала" })
   dupBtn.append(svgIcon("daw-i-copy"), el("span", { textContent: "Дублировать" }))
   const regenBtn = el("button", { type: "button", className: "daw-btn", "data-testid": "clip-regenerate", title: "Новый сид и новые события; ручные правки сбросятся" })
@@ -3102,7 +3122,7 @@ function buildInspector(clip) {
     title: clip.edited ? "Вернуть последний сгенерированный рисунок событий" : "События ещё не менялись вручную",
   })
   restoreBtn.append(svgIcon("daw-i-reset"), el("span", { textContent: "Сбросить события" }))
-  actions.append(auditionBtn, dupBtn, regenBtn, delBtn, restoreBtn)
+  actions.append(auditionGroup, dupBtn, regenBtn, delBtn, restoreBtn)
   card.append(actions)
   /* v2.7: чекбокс удаления перенесён в шапку таймлайна */
 
@@ -6171,7 +6191,17 @@ function onInspectorClick(event) {
   }
   if (id === "clip-audition") {
     event.preventDefault()
-    toggleAudition("clip")
+    playClipAudition()
+    return
+  }
+  if (id === "clip-audition-pause") {
+    event.preventDefault()
+    pauseClipAudition()
+    return
+  }
+  if (id === "clip-audition-stop") {
+    event.preventDefault()
+    stopClipAudition()
     return
   }
   if (id === "delete-selected-clips") {
@@ -6426,17 +6456,26 @@ function updateAuditionUi() {
     if (dom.genAuditionLabel) dom.genAuditionLabel.textContent = genActive ? "Остановить" : "Прослушать"
     if (dom.genAuditionIcon) dom.genAuditionIcon.setAttribute("href", genActive ? "#daw-i-pause" : "#daw-i-play")
   }
-  const clipBtn = dom.inspectorBody ? dom.inspectorBody.querySelector('[data-testid="clip-audition"]') : null
-  if (clipBtn) {
-    const clipActive = !!(audition.active && audition.kind === "clip" && audition.clipId === state.selection)
-    clipBtn.disabled = !state.audioAvailable
-    clipBtn.setAttribute("aria-pressed", String(clipActive))
-    clipBtn.setAttribute("aria-label", clipActive ? "Остановить прослушивание выбранного клипа" : "Прослушать клип изолированно, по кругу")
-    clipBtn.title = clipActive ? "Остановить прослушивание" : "Прослушать выбранный клип изолированно, в цикле"
-    const label = clipBtn.querySelector('[data-role="audition-label"]')
-    const icon = clipBtn.querySelector('[data-role="audition-icon"]')
-    if (label) label.textContent = clipActive ? "Остановить" : "Прослушать клип"
-    if (icon) icon.setAttribute("href", clipActive ? "#daw-i-pause" : "#daw-i-play")
+  const clipForButtons = getSelectedClip()
+  const clipPlay = dom.inspectorBody ? dom.inspectorBody.querySelector('[data-testid="clip-audition"]') : null
+  const clipPause = dom.inspectorBody ? dom.inspectorBody.querySelector('[data-testid="clip-audition-pause"]') : null
+  const clipStop = dom.inspectorBody ? dom.inspectorBody.querySelector('[data-testid="clip-audition-stop"]') : null
+  const clipActive = !!(audition.active && audition.kind === "clip" && audition.clipId === state.selection)
+  const clipPlaying = !!(clipActive && audition.playing && !audition.pending)
+  const clipPending = !!(clipActive && audition.pending)
+  if (clipPlay) {
+    clipPlay.disabled = !state.audioAvailable || !clipForButtons || clipPlaying || clipPending
+    clipPlay.setAttribute("aria-pressed", String(clipPlaying))
+    clipPlay.setAttribute("aria-label", "Play — слушать клип с текущей позиции")
+    clipPlay.title = clipPlaying ? "Клип уже играет" : "Play — слушать клип изолированно, с текущей позиции"
+  }
+  if (clipPause) {
+    clipPause.disabled = !state.audioAvailable || !clipPlaying
+    clipPause.title = clipPlaying ? "Pause — остановить на текущем месте" : "Pause доступен во время прослушивания"
+  }
+  if (clipStop) {
+    clipStop.disabled = !clipForButtons
+    clipStop.title = "Stop — остановить и вернуть в начало клипа"
   }
   updateAuditionHeads()
 }
@@ -6508,6 +6547,53 @@ function pauseMainForAudition() {
     }
     updateTransportUI()
     updatePlayheadUI()
+  }
+}
+
+function syncMainPlayheadFromAudition(beat) {
+  state.playhead = normalizePlayhead(beat)
+  updatePlayheadUI()
+  if (engine && !state.playing && typeof engine.seek === "function") {
+    try {
+      engine.seek(state.playhead)
+    } catch {
+      /* noop */
+    }
+  }
+}
+
+function playClipAudition() {
+  if (!state.audioAvailable) {
+    toast("Web Audio недоступен: прослушивание в этом браузере не получится.", "error")
+    return
+  }
+  if (!getSelectedClip()) {
+    toast("Сначала выбери клип на таймлайне.", "info")
+    return
+  }
+  if (audition.active && audition.kind === "clip" && audition.clipId === state.selection && !audition.pending) return
+  if (audition.active || audition.pending) stopAudition({ silent: true })
+  startAudition("clip")
+}
+
+function pauseClipAudition() {
+  if (!(audition.active && audition.kind === "clip" && audition.playing && !audition.pending)) return
+  const clip = getSelectedClip()
+  const len = clip ? clip.bars * 4 : 0
+  const pos = len > 0 ? (((auditionCurrentPosition() % len) + len) % len) : 0
+  stopAudition({ silent: true })
+  if (clip && len > 0) {
+    syncMainPlayheadFromAudition(clip.startBeat + pos)
+    updateAuditionUi()
+  }
+}
+
+function stopClipAudition() {
+  const clip = getSelectedClip()
+  if (audition.active || audition.pending) stopAudition({ silent: true })
+  if (clip) {
+    syncMainPlayheadFromAudition(clip.startBeat)
+    updateAuditionUi()
   }
 }
 
