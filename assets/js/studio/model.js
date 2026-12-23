@@ -266,6 +266,22 @@ function clampEditBeat(value, len) {
   return r3(clamp(snapped, 0, Math.max(0, len - EVENT_SNAP_BEATS)))
 }
 
+/**
+ * С какой доли внутри клипа начинать изолированное прослушивание.
+ * Если основной playhead стоит внутри выбранного клипа (его двигают
+ * линейкой, слайдером «Перемотка» или головкой полотна событий),
+ * стартуем с этой позиции; иначе — с начала клипа.
+ */
+export function clipAuditionStartBeat(clip, playhead) {
+  if (!isPlainObject(clip)) return 0
+  const len = (Number(clip.bars) || 0) * 4
+  const ph = toFinite(playhead)
+  if (!(len > 0) || ph === null) return 0
+  const local = ph - (toFinite(clip.startBeat) ?? 0)
+  if (local < 0 || local >= len) return 0
+  return r3(clamp(local, 0, len))
+}
+
 /** Длительность при ручном добавлении/правке: снэп к 0.25, минимум 0.25, не больше len - beat. */
 function snapEditDur(value, beat, len) {
   let dur = Math.round(value * 4) / 4

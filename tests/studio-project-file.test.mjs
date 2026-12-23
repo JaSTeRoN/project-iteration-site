@@ -108,17 +108,18 @@ test("v2.11 константы и экспорты; project-file.js — чист
 })
 
 test("v2.11 compositionFileName: безопасный slug [a-z0-9-], стиль и seed", () => {
-  assert.equal(PF.compositionFileName(createStudioProject()), "svobodnaya-studiya-night-4821.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "cosmos", seed: 777 }), "svobodnaya-studiya-cosmos-777.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "My Style!", seed: 42 }), "svobodnaya-studiya-my-style-42.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "  ", seed: 42 }), "svobodnaya-studiya-night-42.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "night", seed: -5 }), "svobodnaya-studiya-night-0.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "night", seed: 1000000 }), "svobodnaya-studiya-night-999999.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "night", seed: 12.9 }), "svobodnaya-studiya-night-12.gstudio.json")
-  assert.equal(PF.compositionFileName({ style: "night", seed: "77" }), "svobodnaya-studiya-night-77.gstudio.json")
+  assert.equal(PF.compositionFileName(createStudioProject()), "gstudio_sandbox-night-4821.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "cosmos", seed: 777 }), "gstudio_sandbox-cosmos-777.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "My Style!", seed: 42 }), "gstudio_sandbox-my-style-42.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "  ", seed: 42 }), "gstudio_sandbox-night-42.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "night", seed: -5 }), "gstudio_sandbox-night-0.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "night", seed: 1000000 }), "gstudio_sandbox-night-999999.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "night", seed: 12.9 }), "gstudio_sandbox-night-12.gstudio.json")
+  assert.equal(PF.compositionFileName({ style: "night", seed: "77" }), "gstudio_sandbox-night-77.gstudio.json")
   for (const p of [{ style: "Night!@#", seed: 1 }, { style: "РОК", seed: 2 }, {}]) {
     const name = PF.compositionFileName(p)
-    assert.match(name, /^svobodnaya-studiya-[a-z0-9-]+-\d+\.gstudio\.json$/, name)
+    assert.match(name, /^gstudio_sandbox-[a-z0-9-]+-\d+\.gstudio\.json$/, name)
+    assert.doesNotMatch(name, /svobodnaya/i)
   }
   assert.equal(PF.compositionFileName({ style: "night", seed: 4821 }).endsWith(".gstudio.json"), true)
 })

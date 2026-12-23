@@ -729,7 +729,7 @@ function validateProject(raw, warnings) {
 //  Имя файла / экспорт
 // ────────────────────────────────────────────────────────────────────────────
 
-/** Безопасное имя файла: svobodnaya-studiya-<style>-<seed>.gstudio.json (slug [a-z0-9-]). */
+/** Безопасное имя файла: gstudio_sandbox-<style>-<seed>.gstudio.json (slug [a-z0-9-]). */
 export function compositionFileName(project) {
   const p = isPlainObject(project) ? project : {}
   const rawStyle = typeof p.style === "string" ? p.style : ""
@@ -742,7 +742,7 @@ export function compositionFileName(project) {
   let seed = 4821
   if (isFiniteNumber(p.seed)) seed = clamp(Math.trunc(p.seed), 0, 999999)
   else if (typeof p.seed === "string" && p.seed.trim() !== "" && Number.isFinite(Number(p.seed))) seed = clamp(Math.trunc(Number(p.seed)), 0, 999999)
-  return `svobodnaya-studiya-${slug}-${seed}${COMPOSITION_FILE_EXT}`
+  return `gstudio_sandbox-${slug}-${seed}${COMPOSITION_FILE_EXT}`
 }
 
 /**

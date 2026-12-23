@@ -54,6 +54,7 @@ import {
   toggleSolo,
   setTrackVolume,
   setMaster,
+  clipAuditionStartBeat,
 } from "./model.js"
 import { DawEngine } from "../daw/audio.js"
 import { SHOW_LEARNING_LAYER } from "../daw/config.js"
@@ -6534,6 +6535,7 @@ async function startAudition(kind) {
   let events = []
   let totalBeats = 0
   let label = ""
+  let startBeat = 0
 
   if (kind === "gen") {
     // Превью должно соответствовать текущим полям генератора (сбросим debounce).
@@ -6562,6 +6564,7 @@ async function startAudition(kind) {
     events = Array.isArray(clip.events) ? clip.events : []
     totalBeats = clip.bars * 4
     label = `${clipTitle(clip)} · клип ${clipNumber(clip)}`
+    startBeat = clipAuditionStartBeat(clip, state.playhead)
     if (!events.length) {
       toast("В клипе нет событий — добавь их на полотне.", "info")
       return
@@ -6570,6 +6573,10 @@ async function startAudition(kind) {
 
   // 1) основной транспорт — на паузу (позиция сохраняется); 2) прошлый аудит — стоп.
   pauseMainForAudition()
+  if (kind === "clip") {
+    const selected = getSelectedClip()
+    if (selected) startBeat = clipAuditionStartBeat(selected, state.playhead)
+  }
   let audEngine = null
   try {
     audEngine = getAuditionEngine()
@@ -6602,7 +6609,18 @@ async function startAudition(kind) {
   const mix = auditionMix(trackId)
   try {
     audEngine.setLoop(true)
-    if (typeof audEngine.seek === "function") audEngine.seek(0)
+    if (typeof audEngine.sync === "function") {
+      await audEngine.sync(score, mix)
+      if (token !== audition.token) {
+        try {
+          audEngine.stop()
+        } catch {
+          /* noop */
+        }
+        return
+      }
+    }
+    if (typeof audEngine.seek === "function") audEngine.seek(startBeat)
     await audEngine.play(score, mix)
     if (token !== audition.token) {
       try {
@@ -6651,7 +6669,7 @@ function snapshotForExport(kind) {
     bpm: project.bpm,
     bars: project.bars,
     ext,
-    filename: `svobodnaya-studiya-${project.style}-${project.seed}.${ext}`,
+    filename: `gstudio_sandbox-${project.style}-${project.seed}.${ext}`,
   }
 }
 

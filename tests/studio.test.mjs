@@ -77,6 +77,7 @@ import {
   transposeComposition,
   transposeClips,
   transposeEvents,
+  clipAuditionStartBeat,
   shiftKey,
 } from "../assets/js/studio/model.js"
 
@@ -4417,6 +4418,17 @@ test("v2.10 transposeEvents: выбранные события, порядок/�
   assert.deepEqual(clipById(rArr.project, textureClip.id).events[idxArr], { ...arrEvent, midi: [62, 66, 127] }, "массив midi сдвинут с clamp")
   assert.deepEqual(clipById(rArr.project, textureClip.id).generatedEvents[idxArr].midi, [60, 64, 127], "generated массив не тронут")
   assert.equal(clipById(rArr.project, textureClip.id).edited, true)
+})
+
+test("clip audition starts from the playhead inside the clip", () => {
+  const clip = { startBeat: 8, bars: 2 }
+  assert.equal(clipAuditionStartBeat(clip, 0), 0, "playhead до клипа — с начала")
+  assert.equal(clipAuditionStartBeat(clip, 8), 0, "в самом начале клипа")
+  assert.equal(clipAuditionStartBeat(clip, 9.5), 1.5, "слайдер внутри клипа задаёт старт")
+  assert.equal(clipAuditionStartBeat(clip, 15.75), 7.75, "позиция ближе к концу")
+  assert.equal(clipAuditionStartBeat(clip, 16), 0, "ровно на конце — с начала по циклу")
+  assert.equal(clipAuditionStartBeat(clip, 20), 0, "playhead после клипа — с начала")
+  assert.equal(clipAuditionStartBeat(null, 9), 0)
 })
 
 test("v2.10 studio: KEYS 12 / shiftKey, normalizeStudioProject и compile с диезами, customTimbre", () => {
