@@ -2,8 +2,8 @@ import { SEASONAL_STORAGE_KEY, isNewYearSeason, seasonToggleLabel } from "./seas
 
 const EXCLUDED_PAGES = new Set(["admin.html", "schedule-edit.html", "daw-studio.html", "daw-base.html"])
 const page = location.pathname.split("/").pop() || "index.html"
-const NEW_YEAR_GREETING = "С Новым годом! Пусть новый год принесёт много удачных генераций, смелых идей и интересных проектов."
-const HELLO_GREETING = "Привет! Воксель рад тебя видеть."
+const NEW_YEAR_GREETING = "С Новым годом! Пусть новый год принесет много удачных генераций, смелых идей и интересных проектов."
+const HELLO_GREETING = "Привет! Воксель всегда рад тебя видеть!"
 const ORIGINAL_MASCOT = new URL("../../assets/brand/voxel/waving_hand.webp", import.meta.url).href
 const GIFT_MASCOT = new URL("../../assets/brand/voxel/gift_heart.webp", import.meta.url).href
 const HAT_URL = new URL("../../assets/brand/christmas/santa-hat.svg", import.meta.url).href
@@ -53,7 +53,7 @@ function setupMascot() {
   function updateLabel() {
     button.setAttribute(
       "aria-label",
-      isWinter() ? "Воксель — показать новогоднее поздравление" : "Воксель — нажми, чтобы поздороваться",
+      isWinter() ? "Показать новогоднее поздравление от Вокселя!" : "Поздоровайся с Вокселем!",
     )
   }
 
