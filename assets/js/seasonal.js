@@ -133,35 +133,79 @@ function setupSeason() {
       canvas.width = Math.round(state.width * state.dpr)
       canvas.height = Math.round(state.height * state.dpr)
       state.ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0)
-      const count = Math.max(22, Math.min(72, Math.round(state.width / 28)))
+      const count = Math.max(18, Math.min(46, Math.round(state.width / 32)))
       state.flakes = Array.from({ length: count }, () => ({
         x: Math.random() * state.width,
         y: Math.random() * state.height,
-        r: random(0.8, 2.5),
+        r: random(2.1, 5),
         speed: random(0.35, 1.15),
         sway: random(0.15, 0.75),
         phase: Math.random() * Math.PI * 2,
-        alpha: random(0.35, 0.9),
+        alpha: random(0.42, 0.94),
+        rotation: Math.random() * Math.PI,
+        spin: random(-0.0009, 0.0009),
+        dot: Math.random() < 0.08,
       }))
+    }
+    const drawShape = (flake, now) => {
+      const ctx = state.ctx
+      ctx.globalAlpha = flake.alpha
+      if (flake.dot) {
+        ctx.fillStyle = "#ffffff"
+        ctx.beginPath()
+        ctx.arc(flake.x, flake.y, Math.max(0.55, flake.r * 0.7), 0, Math.PI * 2)
+        ctx.fill()
+        return
+      }
+      const r = flake.r
+      const reach = [
+        [0.64, r * 0.26],
+        [0.84, r * 0.18],
+      ]
+      ctx.save()
+      ctx.translate(flake.x, flake.y)
+      ctx.rotate(flake.rotation + now * flake.spin)
+      ctx.strokeStyle = "#ffffff"
+      ctx.fillStyle = "#ffffff"
+      ctx.lineCap = "round"
+      ctx.lineWidth = Math.max(0.85, r * 0.2)
+      ctx.beginPath()
+      for (let arm = 0; arm < 6; arm += 1) {
+        const angle = (arm * Math.PI) / 3
+        const dx = Math.cos(angle)
+        const dy = Math.sin(angle)
+        ctx.moveTo(0, 0)
+        ctx.lineTo(dx * r, dy * r)
+        for (const [at, branch] of reach) {
+          const bx = dx * r * at
+          const by = dy * r * at
+          for (const side of [-1, 1]) {
+            const spread = angle + side * (Math.PI / 3)
+            ctx.moveTo(bx, by)
+            ctx.lineTo(bx + Math.cos(spread) * branch, by + Math.sin(spread) * branch)
+          }
+        }
+      }
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(0, 0, Math.max(0.65, r * 0.2), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
     }
     const draw = (now) => {
       const elapsed = Math.min(34, now - (state.last || now)) / 16.67
       state.last = now
       state.ctx.clearRect(0, 0, state.width, state.height)
-      state.ctx.fillStyle = "#ffffff"
       for (const flake of state.flakes) {
         flake.y += flake.speed * elapsed
         flake.x += Math.sin((now / 900) + flake.phase) * flake.sway * elapsed
-        if (flake.y > state.height + 6) {
-          flake.y = -6
+        if (flake.y > state.height + 8) {
+          flake.y = -8
           flake.x = Math.random() * state.width
         }
         if (flake.x < -8) flake.x = state.width + 8
         if (flake.x > state.width + 8) flake.x = -8
-        state.ctx.globalAlpha = flake.alpha
-        state.ctx.beginPath()
-        state.ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2)
-        state.ctx.fill()
+        drawShape(flake, now)
       }
       state.ctx.globalAlpha = 1
       state.raf = window.requestAnimationFrame(draw)
