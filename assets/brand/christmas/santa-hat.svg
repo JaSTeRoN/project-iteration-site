@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 140" width="180" height="140">
+  <defs>
+    <linearGradient id="season-hat-red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f04452"/>
+      <stop offset="0.55" stop-color="#d82035"/>
+      <stop offset="1" stop-color="#a8112a"/>
+    </linearGradient>
+  </defs>
+  <path d="M28 97C34 55 73 19 116 23c20 2 34 16 40 37-22-3-42 6-57 27L61 101Z" fill="url(#season-hat-red)" stroke="#6d1225" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M25 92c36-14 85-15 134 0l3 20c-53-17-99-16-135 1Z" fill="#f8fbff" stroke="#c8d8e9" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="154" cy="60" r="20" fill="#f8fbff" stroke="#c8d8e9" stroke-width="3"/>
+  <path d="M58 87c17-11 39-15 59-12" fill="none" stroke="#f3bfc4" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+</svg>

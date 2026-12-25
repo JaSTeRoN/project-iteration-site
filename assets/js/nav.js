@@ -54,4 +54,12 @@ if (searchLoader && !document.querySelector("script[data-site-search]")) {
   script.dataset.siteSearch = ""
   document.head.append(script)
 }
+
+if (searchLoader && !document.querySelector("script[data-seasonal-theme]")) {
+  const script = document.createElement("script")
+  script.type = "module"
+  script.src = new URL("seasonal.js", searchLoader.src).href
+  script.dataset.seasonalTheme = ""
+  document.head.append(script)
+}
 }

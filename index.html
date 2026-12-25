@@ -43,7 +43,14 @@
     </div>
     <section class="hero">
       <div class="hero-card">
-        <img class="hero-mascot" src="assets/brand/voxel/waving_hand.webp" alt="" aria-hidden="true">
+        <button class="hero-mascot-button" type="button" data-mascot-button aria-label="Воксель — нажми, чтобы поздороваться" aria-expanded="false" aria-controls="mascot-greeting">
+          <img class="hero-mascot" src="assets/brand/voxel/waving_hand.webp" alt="" aria-hidden="true" data-mascot-image>
+          <img class="season-mascot-hat" src="assets/brand/christmas/santa-hat.svg" alt="" aria-hidden="true" data-mascot-hat hidden>
+        </button>
+        <div class="mascot-greeting" id="mascot-greeting" data-mascot-greeting hidden>
+          <p data-mascot-greeting-text></p>
+          <button class="mascot-greeting-close" type="button" data-mascot-greeting-close aria-label="Закрыть поздравление">×</button>
+        </div>
         <p class="kicker">ГПО для школьников · ТУСУР</p>
         <h1>Процедурная генерация игрового контента</h1>
         <p>Добро пожаловать! На этом сайте ты всегда можешь посмотреть материалы по курсу, расписание, команды, проекты и интерактивные приложения, которые помогут тебе освоить процедурные алгоритмы.</p>
