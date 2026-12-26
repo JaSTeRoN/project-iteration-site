@@ -118,13 +118,6 @@
   font-size: 0.72rem;
 }
 
-.gc-room-note {
-  margin: 8px 0 0;
-  color: #a8c2da;
-  font-size: 0.72rem;
-  line-height: 1.45;
-}
-
 /* ── Кнопки ──────────────────────────────────────────────────────────── */
 
 .gc-btn {
@@ -242,19 +235,6 @@
   display: block;
   font-size: 0.83rem;
   line-height: 1.2;
-}
-
-.gc-tab-copy em {
-  display: block;
-  margin-top: 2px;
-  color: #bcd2e8;
-  font-size: 0.64rem;
-  font-style: normal;
-  font-weight: 600;
-}
-
-.gc-tabs button[aria-selected="true"] .gc-tab-copy em {
-  color: var(--gc-muted);
 }
 
 /* ── Панели ──────────────────────────────────────────────────────────── */
@@ -1086,10 +1066,6 @@
     flex: 1 1 0;
   }
 
-  .gc-room-note {
-    font-size: 0.68rem;
-  }
-
   .gc-tabs {
     gap: 5px;
     margin: 11px 0 9px;
@@ -1103,10 +1079,6 @@
 
   .gc-tab-copy strong {
     font-size: 0.78rem;
-  }
-
-  .gc-tab-copy em {
-    font-size: 0.6rem;
   }
 
   .gc-panel {

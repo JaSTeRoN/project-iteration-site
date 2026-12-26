@@ -182,19 +182,6 @@
   line-height: 1.2;
 }
 
-.gp-tab-copy em {
-  display: block;
-  margin-top: 1px;
-  color: #bcd2e8;
-  font-size: 0.66rem;
-  font-style: normal;
-  font-weight: 600;
-}
-
-.gp-tabs button[aria-selected="true"] .gp-tab-copy em {
-  color: var(--gp-muted);
-}
-
 .gp-sound {
   flex: 0 0 auto;
   min-height: 40px;
@@ -957,10 +944,6 @@ kbd {
     width: 100%;
     min-height: 44px;
     padding: 6px 8px;
-  }
-
-  .gp-tab-copy em {
-    font-size: 0.62rem;
   }
 
   .gp-sound {
