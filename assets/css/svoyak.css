@@ -1560,43 +1560,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.sv-credits {
-  margin-top: 14px;
-  padding: 12px 16px;
-  border: 1px solid rgba(20, 45, 75, 0.14);
-  border-radius: 16px;
-  background: rgba(255, 250, 240, 0.97);
-  color: #455f75;
-  font-size: 0.76rem;
-  line-height: 1.5;
-  box-shadow: 0 10px 24px rgba(7, 27, 62, 0.1);
-}
-
-.sv-credits summary {
-  color: #173650;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.sv-credits ul {
-  display: grid;
-  gap: 5px;
-  margin: 9px 0 0;
-  padding-left: 18px;
-}
-
-.sv-credits a {
-  color: #175b9e;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.sv-credits p {
-  margin: 9px 0 0;
-  color: #6b8091;
-  font-size: 0.7rem;
-}
-
 /* ── Адаптивность ───────────────────────────────────────────────────── */
 
 @media (max-width: 900px) {
