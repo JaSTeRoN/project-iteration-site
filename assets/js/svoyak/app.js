@@ -1180,9 +1180,12 @@ function buildMedia(question) {
   const media = question.media
   if (!media) return ""
   if (media.type === "image") {
+    const caption = media.caption || "Иллюстрация к вопросу"
     return `<figure class="sv-media sv-media-image">
-      <img src="${esc(media.src)}" alt="${esc(media.alt || "")}" decoding="async">
-      ${media.caption ? `<figcaption>${esc(media.caption)}</figcaption>` : ""}
+      <a class="sv-media-zoom" href="${esc(media.src)}" target="_blank" rel="noopener" aria-label="Открыть изображение крупнее">
+        <img src="${esc(media.src)}" alt="${esc(media.alt || "")}" decoding="async">
+      </a>
+      <figcaption>${esc(caption)} · <a href="${esc(media.src)}" target="_blank" rel="noopener">открыть крупнее ↗</a></figcaption>
     </figure>`
   }
   if (media.type === "audio") {
@@ -1201,12 +1204,6 @@ function optionLetter(index) {
   return "АБВГ"[index] || String(index + 1)
 }
 
-function optionMediaHtml(question, index) {
-  const src = question.optionMedia?.[index]
-  if (!src) return ""
-  return `<img class="sv-option-img" src="${esc(src)}" alt="" decoding="async">`
-}
-
 function buildQuestion(state) {
   const question = getQuestion(state.current.qid)
   if (!question) return ""
@@ -1218,10 +1215,9 @@ function buildQuestion(state) {
   const options = question.options
     .map((option, index) => {
       const picked = app.pendingChoice === index
-      const media = optionMediaHtml(question, index)
-      return `<button type="button" class="sv-option ${media ? "has-media" : ""} ${picked ? "is-picked" : ""}" data-sv-action="answer" data-choice="${index}" ${canAnswer ? "" : "disabled"}>
+      return `<button type="button" class="sv-option ${picked ? "is-picked" : ""}" data-sv-action="answer" data-choice="${index}" ${canAnswer ? "" : "disabled"}>
         <span class="sv-option-key" aria-hidden="true">${optionLetter(index)}</span>
-        <span class="sv-option-body">${media}<span>${esc(option)}</span></span>
+        <span>${esc(option)}</span>
       </button>`
     })
     .join("")
@@ -1270,10 +1266,9 @@ function buildReveal(state) {
       const isWrong = chosen === index && !isCorrect
       const isDim = chosen !== null && chosen !== index && !isCorrect
       const cls = isCorrect ? "is-correct" : isWrong ? "is-wrong" : isDim ? "is-dim" : ""
-      const media = optionMediaHtml(question, index)
-      return `<button type="button" class="sv-option ${media ? "has-media" : ""} ${cls}" disabled>
+      return `<button type="button" class="sv-option ${cls}" disabled>
         <span class="sv-option-key" aria-hidden="true">${optionLetter(index)}</span>
-        <span class="sv-option-body">${media}<span>${esc(option)}${isCorrect ? " ✓" : ""}</span></span>
+        <span>${esc(option)}${isCorrect ? " ✓" : ""}</span>
       </button>`
     })
     .join("")

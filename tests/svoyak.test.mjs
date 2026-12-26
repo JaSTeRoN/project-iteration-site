@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -48,15 +49,26 @@ test("колода новогодней викторины: 4 темы по 5 в
     }
   }
   const media = QUESTIONS.filter((question) => question.media)
-  assert.equal(media.filter((question) => question.media.type === "image").length, 3)
+  const mediaImages = media.filter((question) => question.media.type === "image")
+  assert.equal(mediaImages.length, 6)
+  assert.deepEqual(mediaImages.map((question) => question.id), [
+    "newyear-200",
+    "games-200",
+    "games-400",
+    "algorithms-200",
+    "algorithms-400",
+    "lectures-300",
+  ])
   assert.equal(media.filter((question) => question.media.type === "audio").length, 1)
   assert.equal(getQuestion("newyear-300").media.melody, "jingle-bells")
-  const pictureAnswers = QUESTIONS.filter((question) => question.optionMedia)
-  assert.equal(pictureAnswers.length, 1)
-  assert.equal(pictureAnswers[0].id, "newyear-200")
-  assert.equal(pictureAnswers[0].optionMedia.length, 4)
-  assert.equal(pictureAnswers[0].correct, 0)
-  assert.match(pictureAnswers[0].optionMedia[0], /gift_heart\.webp$/)
+  for (const question of mediaImages) {
+    assert.match(question.media.src, /^assets\/quiz\//, `${question.id}: картинка должна лежать в assets/quiz`)
+    assert.ok(existsSync(new URL(`../${question.media.src}`, import.meta.url)), `нет файла ${question.media.src}`)
+    assert.ok((question.media.alt || "").length > 10, `${question.id}: нужен описательный alt`)
+    assert.ok((question.media.caption || "").length > 3, `${question.id}: нужна подпись`)
+  }
+  assert.equal(QUESTIONS.every((question) => !question.optionMedia), true)
+  assert.ok(existsSync(new URL("../assets/quiz/CREDITS.md", import.meta.url)), "нет файла с атрибуцией изображений")
   assert.ok(MELODIES["jingle-bells"].length > 15)
   assert.ok(Math.abs(noteFrequency("A4") - 440) < 0.01)
   assert.ok(Math.abs(noteFrequency("E4") - 329.63) < 0.1)
