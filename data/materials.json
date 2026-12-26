@@ -154,6 +154,27 @@
       "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-19-2000"
+    },
+    {
+      "id": "r-b0f696608a",
+      "title": "Запись вводного занятия по геймдизайну (дистанционно)",
+      "date": "2026-12-26",
+      "note": "",
+      "kind": "link",
+      "url": "",
+      "links": [],
+      "attachments": [
+        {
+          "title": "Пример Vision.pdf",
+          "url": "materials/1798300877899-1-vision.pdf"
+        },
+        {
+          "title": "ГДД проекта Afterwork.docx",
+          "url": "materials/1798300881323-2-afterwork.docx"
+        }
+      ],
+      "presentation": "",
+      "lessonId": "ev-2026-12-26-2000"
     }
   ],
   "articles": [
