@@ -647,6 +647,7 @@ function handleStateMessage(payload) {
     return
   }
   if (app.role !== "player") return
+  if (app.leaving) return
 
   const previous = app.state
   const same = previous && stateSignature(previous) === stateSignature(state)
