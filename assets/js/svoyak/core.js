@@ -286,20 +286,24 @@ export function getCategory(id) {
   return CATEGORIES.find((category) => category.id === id) || null
 }
 
-export function createInitialState({ room, hostId, hostName, now = Date.now() }) {
+export function createInitialState({ room, hostId, hostName, hostPlays = true, now = Date.now() }) {
   const name = normalizeName(hostName) || "Ведущий"
+  const plays = hostPlays !== false
   return {
     v: 1,
     room,
     createdAt: now,
     updatedAt: now,
     hostId,
+    hostName: name,
+    hostPlays: plays,
     phase: "lobby",
-    players: [{ id: hostId, name, score: 0, joinedAt: now }],
+    players: plays ? [{ id: hostId, name, score: 0, joinedAt: now }] : [],
     turnIndex: 0,
     closed: [],
     current: null,
     last: null,
+    lastSkip: null,
     round: 1,
   }
 }
@@ -315,16 +319,47 @@ export function remainingQuestions(state) {
 }
 
 export function addPlayer(state, { playerId, name, now = Date.now() }) {
-  if (!state || state.phase === "finished" || !playerId) return state
+  if (!state || state.phase === "finished" || !playerId || playerId === state.hostId) return state
   if (state.players.some((player) => player.id === playerId)) return state
   if (state.players.length >= MAX_PLAYERS) return state
+  const plays = state.hostPlays !== false
+  const namePool = plays
+    ? state.players
+    : [...state.players, { id: state.hostId, name: state.hostName || "Ведущий" }]
   const player = {
     id: playerId,
-    name: uniquePlayerName(name, state.players),
+    name: uniquePlayerName(name, namePool),
     score: 0,
     joinedAt: now,
   }
   return { ...state, players: [...state.players, player], updatedAt: now }
+}
+
+export function setHostMode(state, { hostPlays, hostId = "", now = Date.now() } = {}) {
+  if (!state || state.phase !== "lobby") return state
+  if (hostId && state.hostId !== hostId) return state
+  const plays = hostPlays !== false
+  const currentlyPlays = state.hostPlays !== false
+  if (plays === currentlyPlays) return state
+  const hostName = state.hostName || state.players.find((player) => player.id === state.hostId)?.name || "Ведущий"
+  const players = plays
+    ? [
+        { id: state.hostId, name: hostName, score: 0, joinedAt: now },
+        ...state.players.filter((player) => player.id !== state.hostId),
+      ]
+    : state.players.filter((player) => player.id !== state.hostId)
+  return {
+    ...state,
+    hostPlays: plays,
+    hostName,
+    players,
+    turnIndex: 0,
+    closed: [],
+    current: null,
+    last: null,
+    lastSkip: null,
+    updatedAt: now,
+  }
 }
 
 export function startGame(state, { now = Date.now(), hostId = "" } = {}) {
@@ -337,6 +372,7 @@ export function startGame(state, { now = Date.now(), hostId = "" } = {}) {
     closed: [],
     current: null,
     last: null,
+    lastSkip: null,
     updatedAt: now,
   }
 }
@@ -353,33 +389,39 @@ export function selectQuestion(state, { playerId, qid, now = Date.now() }) {
     current: {
       qid,
       playerId,
+      playerName: player.name,
       startedAt: now,
       deadlineAt: now + QUESTION_TIME_MS,
     },
+    lastSkip: null,
     updatedAt: now,
   }
 }
 
-function finishCurrentQuestion(state, { choice, now }) {
+function finishCurrentQuestion(state, { choice, now, skipped = false }) {
   const current = state?.current
   const question = current ? getQuestion(current.qid) : null
   if (!question) return state
-  const correct = choice !== null && choice === question.correct
+  const correct = !skipped && choice !== null && choice === question.correct
   const gained = correct ? question.value : 0
   const closed = state.closed.includes(question.id) ? state.closed : [...state.closed, question.id]
   const players = state.players.map((player) =>
     player.id === current.playerId ? { ...player, score: player.score + gained } : player,
   )
+  const playerName = current.playerName || state.players.find((player) => player.id === current.playerId)?.name || "Игрок"
   const result = {
     qid: question.id,
     playerId: current.playerId,
+    playerName,
     choice,
     correct,
     gained,
     correctIndex: question.correct,
-    timedOut: choice === null,
+    timedOut: choice === null && !skipped,
+    skipped,
     answeredAt: now,
   }
+  const skipInfo = skipped ? { playerId: current.playerId, name: playerName, kind: "question", at: now } : null
   if (closed.length >= TOTAL_QUESTIONS) {
     return {
       ...state,
@@ -388,6 +430,7 @@ function finishCurrentQuestion(state, { choice, now }) {
       phase: "finished",
       current: null,
       last: result,
+      lastSkip: skipInfo,
       updatedAt: now,
     }
   }
@@ -402,8 +445,10 @@ function finishCurrentQuestion(state, { choice, now }) {
       correct,
       gained,
       answeredAt: now,
-      timedOut: choice === null,
+      timedOut: choice === null && !skipped,
+      skipped,
     },
+    lastSkip: skipInfo,
     updatedAt: now,
   }
 }
@@ -422,6 +467,85 @@ export function timeoutQuestion(state, { now = Date.now() } = {}) {
   return finishCurrentQuestion(state, { choice: null, now })
 }
 
+/**
+ * Ведущий пропускает ход игрока:
+ * - на поле — очередь сразу переходит следующему игроку, вопрос не закрывается;
+ * - на открытом вопросе — вопрос закрывается без очков, как при таймауте,
+ *   и ведущий видит разбор, чтобы затем нажать «Следующий ход».
+ */
+export function skipTurn(state, { hostId = "", now = Date.now() } = {}) {
+  if (!state || state.hostId !== hostId) return state
+  if (state.phase !== "board" && state.phase !== "question") return state
+  const current = turnPlayer(state)
+  if (!current || current.id === state.hostId || state.players.length <= 1) return state
+  const skipInfo = { playerId: current.id, name: current.name, kind: state.phase === "board" ? "turn" : "question", at: now }
+  if (state.phase === "board") {
+    return {
+      ...state,
+      turnIndex: (state.turnIndex + 1) % state.players.length,
+      current: null,
+      lastSkip: skipInfo,
+      updatedAt: now,
+    }
+  }
+  return finishCurrentQuestion(state, { choice: null, skipped: true, now })
+}
+
+/**
+ * Игрок уходит из комнаты (или ведущий убирает его): место освобождается,
+ * очередь корректируется так, чтобы не потерять и не продублировать ход.
+ */
+export function removePlayer(state, { playerId, now = Date.now() } = {}) {
+  if (!state || !playerId || playerId === state.hostId) return state
+  const index = state.players.findIndex((player) => player.id === playerId)
+  if (index < 0) return state
+  const removed = state.players[index]
+  const remaining = state.players.filter((player) => player.id !== playerId)
+  if (!remaining.length) {
+    return {
+      ...state,
+      players: [],
+      phase: "lobby",
+      turnIndex: 0,
+      closed: [],
+      current: null,
+      last: null,
+      lastSkip: null,
+      updatedAt: now,
+    }
+  }
+  const newLen = remaining.length
+  const currentTurn = turnPlayer(state)
+  const isBoardCurrent = state.phase === "board" && currentTurn?.id === playerId
+  const isQuestionCurrent = state.phase === "question" && state.current?.playerId === playerId
+  const isRevealCurrent = state.phase === "reveal" && state.current?.playerId === playerId
+  let next = state
+  let turnIndex = state.turnIndex
+  if (isQuestionCurrent) {
+    next = finishCurrentQuestion(state, { choice: null, skipped: true, now })
+    turnIndex = (index - 1 + newLen) % newLen
+  } else if (isBoardCurrent) {
+    turnIndex = index % newLen
+  } else if (isRevealCurrent) {
+    turnIndex = (index - 1 + newLen) % newLen
+  } else if (state.phase === "lobby" || state.phase === "finished") {
+    turnIndex = 0
+  } else if (index < state.turnIndex) {
+    turnIndex = Math.max(0, state.turnIndex - 1)
+  }
+  const result = { ...next, players: remaining, turnIndex, updatedAt: now }
+  if (isBoardCurrent) {
+    result.current = null
+    result.lastSkip = { playerId, name: removed.name, kind: "leave", at: now }
+  } else if (isQuestionCurrent) {
+    result.lastSkip = { playerId, name: removed.name, kind: "leave", at: now }
+  } else if (isRevealCurrent) {
+    result.current = { ...next.current, playerName: removed.name }
+  }
+  if (result.phase === "lobby" || result.phase === "finished") result.turnIndex = 0
+  return result
+}
+
 export function nextTurn(state, { now = Date.now() } = {}) {
   if (!state || state.phase !== "reveal" || !state.players.length) return state
   return {
@@ -429,6 +553,7 @@ export function nextTurn(state, { now = Date.now() } = {}) {
     phase: "board",
     turnIndex: (state.turnIndex + 1) % state.players.length,
     current: null,
+    lastSkip: null,
     updatedAt: now,
   }
 }
@@ -443,6 +568,7 @@ export function restartGame(state, { now = Date.now() } = {}) {
     closed: [],
     current: null,
     last: null,
+    lastSkip: null,
     round: (state.round || 1) + 1,
     updatedAt: now,
   }
@@ -477,7 +603,14 @@ export function isValidState(state) {
   if (typeof state.room !== "string" || !state.room) return false
   if (!["lobby", "board", "question", "reveal", "finished"].includes(state.phase)) return false
   if (!Array.isArray(state.players) || state.players.length > MAX_PLAYERS) return false
-  if (typeof state.hostId !== "string" || !state.players.some((player) => player.id === state.hostId)) return false
+  if (typeof state.hostId !== "string" || !state.hostId) return false
+  if (state.hostPlays !== undefined && typeof state.hostPlays !== "boolean") return false
+  if (state.hostName !== undefined && typeof state.hostName !== "string") return false
+  const hostInPlayers = state.players.some((player) => player.id === state.hostId)
+  // Старые состояния (без hostPlays) всегда содержали ведущего среди игроков.
+  if (state.hostPlays === true && !hostInPlayers) return false
+  if (state.hostPlays === false && hostInPlayers) return false
+  if (state.hostPlays === undefined && !hostInPlayers) return false
   for (const player of state.players) {
     if (!player || typeof player.id !== "string" || typeof player.name !== "string") return false
     if (!Number.isFinite(player.score) || player.score < 0) return false
@@ -487,6 +620,7 @@ export function isValidState(state) {
   if (state.current) {
     if (typeof state.current.qid !== "string" || !QUESTION_MAP.has(state.current.qid)) return false
     if (typeof state.current.playerId !== "string") return false
+    if (state.current.playerName !== undefined && typeof state.current.playerName !== "string") return false
     if (!Number.isFinite(state.current.deadlineAt)) return false
   }
   return true

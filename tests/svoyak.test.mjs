@@ -22,10 +22,13 @@ import {
   nextTurn,
   noteFrequency,
   normalizeName,
+  removePlayer,
   remainingQuestions,
   restartGame,
   roomFromSearch,
   selectQuestion,
+  setHostMode,
+  skipTurn,
   startGame,
   timeoutQuestion,
   turnPlayer,
@@ -74,7 +77,7 @@ test("колода новогодней викторины: 4 темы по 5 в
   assert.ok(Math.abs(noteFrequency("E4") - 329.63) < 0.1)
 })
 
-test("лобби: ведущий — игрок, имена очищаются, дубли получают суффикс, старт с двух игроков", () => {
+test("лобби: ведущий по умолчанию — игрок, имена очищаются, дубли получают суффикс, старт с двух игроков", () => {
   const now = 1_000
   let state = createInitialState({ room: "room-1", hostId: "host", hostName: "  Дед   Мороз  ", now })
   assert.equal(state.phase, "lobby")
@@ -274,4 +277,180 @@ test("вспомогательные функции: комната, имя, л�
   }
   assert.equal(state.players.length, MAX_PLAYERS)
   assert.equal(MIN_PLAYERS, 2)
+})
+
+test("ведущий может не играть: режим «только веду», переключение режима и старт", () => {
+  let state = createInitialState({ room: "room-1", hostId: "host", hostName: "Ведущий", hostPlays: false, now: 1000 })
+  assert.equal(state.hostPlays, false)
+  assert.equal(state.hostName, "Ведущий")
+  assert.equal(state.players.length, 0)
+  assert.equal(isValidState(state), true)
+  state = addPlayer(state, { playerId: "a", name: "Аня", now: 1001 })
+  // Для старта всё ещё нужны два игрока, даже если ведущий не играет.
+  assert.equal(startGame(state, { now: 1100, hostId: "host" }).phase, "lobby")
+  state = addPlayer(state, { playerId: "b", name: "Боря", now: 1002 })
+  // Имя ведущего тоже учитывается при уникальности имён.
+  const withHostName = addPlayer(state, { playerId: "c", name: "Ведущий", now: 1003 })
+  assert.equal(withHostName.players.find((player) => player.id === "c").name, "Ведущий 2")
+  const started = startGame(state, { now: 1200, hostId: "host" })
+  assert.equal(started.phase, "board")
+  assert.equal(started.hostPlays, false)
+  assert.deepEqual(started.players.map((player) => player.id), ["a", "b"])
+  assert.equal(turnPlayer(started).id, "a")
+  assert.equal(started.players.some((player) => player.id === "host"), false)
+  // Ведущий не может «выйти» как игрок — его убирает только закрытие комнаты.
+  assert.equal(removePlayer(started, { playerId: "host" }), started)
+
+  // Переключение режима в лобби: только веду → играю с вами → снова только веду.
+  let lobby = createInitialState({ room: "room-2", hostId: "host", hostName: "Дед Мороз", now: 2000 })
+  lobby = addPlayer(lobby, { playerId: "p1", name: "Аня", now: 2001 })
+  lobby = addPlayer(lobby, { playerId: "p2", name: "Боря", now: 2002 })
+  assert.equal(setHostMode(lobby, { hostPlays: false, hostId: "not-host" }), lobby)
+  let hostOnly = setHostMode(lobby, { hostPlays: false, hostId: "host", now: 2100 })
+  assert.equal(hostOnly.hostPlays, false)
+  assert.deepEqual(hostOnly.players.map((player) => player.id), ["p1", "p2"])
+  assert.equal(hostOnly.hostName, "Дед Мороз")
+  assert.equal(setHostMode(hostOnly, { hostPlays: false, hostId: "host" }), hostOnly)
+  let playing = setHostMode(hostOnly, { hostPlays: true, hostId: "host", now: 2200 })
+  assert.equal(playing.hostPlays, true)
+  assert.deepEqual(playing.players.map((player) => player.id), ["host", "p1", "p2"])
+  assert.equal(playing.players[0].name, "Дед Мороз")
+  assert.equal(turnPlayer(startGame(playing, { now: 2300, hostId: "host" })).id, "host")
+  // Вне лобби режим не меняется.
+  const startedPlaying = startGame(playing, { now: 2300, hostId: "host" })
+  assert.equal(setHostMode(startedPlaying, { hostPlays: false, hostId: "host" }), startedPlaying)
+})
+
+test("ведущий может пропустить ход игрока на поле и на открытом вопросе", () => {
+  let state = createInitialState({ room: "room-1", hostId: "host", hostName: "Ведущий", hostPlays: false, now: 1000 })
+  state = addPlayer(state, { playerId: "a", name: "Аня", now: 1001 })
+  state = addPlayer(state, { playerId: "b", name: "Боря", now: 1002 })
+  state = startGame(state, { now: 1100, hostId: "host" })
+  assert.equal(turnPlayer(state).id, "a")
+  // Только ведущий и только при наличии хотя бы двух игроков.
+  assert.equal(skipTurn(state, { hostId: "a", now: 1200 }), state)
+  assert.equal(skipTurn(state, { hostId: "", now: 1200 }), state)
+  const skipped = skipTurn(state, { hostId: "host", now: 1200 })
+  assert.equal(skipped.phase, "board")
+  assert.equal(turnPlayer(skipped).id, "b")
+  assert.equal(skipped.lastSkip.kind, "turn")
+  assert.equal(skipped.lastSkip.name, "Аня")
+  assert.equal(skipped.closed.length, 0)
+  const selected = selectQuestion(skipped, { playerId: "b", qid: "newyear-100", now: 1300 })
+  assert.equal(selected.lastSkip, null)
+
+  // На открытом вопросе пропуск закрывает вопрос без очков и показывает разбор.
+  const skippedQuestion = skipTurn(selected, { hostId: "host", now: 1400 })
+  assert.equal(skippedQuestion.phase, "reveal")
+  assert.equal(skippedQuestion.current.skipped, true)
+  assert.equal(skippedQuestion.current.correct, false)
+  assert.equal(skippedQuestion.current.timedOut, false)
+  assert.equal(skippedQuestion.closed.includes("newyear-100"), true)
+  assert.equal(skippedQuestion.players.every((player) => player.score === 0), true)
+  assert.equal(skippedQuestion.lastSkip.kind, "question")
+  assert.equal(skipTurn(skippedQuestion, { hostId: "host", now: 1450 }), skippedQuestion)
+  const next = nextTurn(skippedQuestion, { now: 1500 })
+  assert.equal(next.phase, "board")
+  assert.equal(turnPlayer(next).id, "a")
+  assert.equal(next.lastSkip, null)
+
+  // Если ведущий играет, свой ход он пропустить не может, а ход другого — может.
+  let playing = createInitialState({ room: "room-2", hostId: "host", hostName: "Ведущий", now: 2000 })
+  playing = addPlayer(playing, { playerId: "p1", name: "Аня", now: 2001 })
+  playing = addPlayer(playing, { playerId: "p2", name: "Боря", now: 2002 })
+  playing = startGame(playing, { now: 2100, hostId: "host" })
+  assert.equal(skipTurn(playing, { hostId: "host", now: 2200 }), playing)
+  playing = selectQuestion(playing, { playerId: "host", qid: "games-100", now: 2200 })
+  playing = answerQuestion(playing, { playerId: "host", qid: "games-100", choice: 1, now: 2300 })
+  playing = nextTurn(playing, { now: 2400 })
+  assert.equal(turnPlayer(playing).id, "p1")
+  playing = skipTurn(playing, { hostId: "host", now: 2500 })
+  assert.equal(turnPlayer(playing).id, "p2")
+})
+
+test("выход игрока освобождает место и корректно передаёт очередь", () => {
+  const setup = () => {
+    let state = createInitialState({ room: "room-1", hostId: "host", hostName: "Ведущий", hostPlays: false, now: 1000 })
+    state = addPlayer(state, { playerId: "a", name: "Аня", now: 1001 })
+    state = addPlayer(state, { playerId: "b", name: "Боря", now: 1002 })
+    state = addPlayer(state, { playerId: "c", name: "Вера", now: 1003 })
+    return startGame(state, { now: 1100, hostId: "host" })
+  }
+
+  // Ушёл не текущий игрок до текущего — указатель на текущего сохраняется.
+  let state = setup()
+  let removed = removePlayer(state, { playerId: "b", now: 1200 })
+  assert.deepEqual(removed.players.map((player) => player.id), ["a", "c"])
+  assert.equal(turnPlayer(removed).id, "a")
+  // Ушёл текущий игрок на поле — ход сразу переходит следующему.
+  removed = removePlayer(state, { playerId: "a", now: 1200 })
+  assert.deepEqual(removed.players.map((player) => player.id), ["b", "c"])
+  assert.equal(removed.phase, "board")
+  assert.equal(turnPlayer(removed).id, "b")
+  assert.equal(removed.closed.length, 0)
+  assert.equal(removed.lastSkip.kind, "leave")
+  // Ушёл текущий игрок на последнем месте — очередь переходит к первому.
+  state = skipTurn(skipTurn(state, { hostId: "host", now: 1200 }), { hostId: "host", now: 1300 })
+  assert.equal(turnPlayer(state).id, "c")
+  removed = removePlayer(state, { playerId: "c", now: 1400 })
+  assert.equal(turnPlayer(removed).id, "a")
+
+  // Ушёл игрок, отвечающий на вопросе: вопрос закрывается без очков, разбор остаётся.
+  state = setup()
+  state = skipTurn(state, { hostId: "host", now: 1200 }) // ход Бори
+  state = selectQuestion(state, { playerId: "b", qid: "newyear-100", now: 1300 })
+  removed = removePlayer(state, { playerId: "b", now: 1400 })
+  assert.deepEqual(removed.players.map((player) => player.id), ["a", "c"])
+  assert.equal(removed.phase, "reveal")
+  assert.equal(removed.current.skipped, true)
+  assert.equal(removed.current.correct, false)
+  assert.equal(removed.closed.includes("newyear-100"), true)
+  assert.equal(removed.players.every((player) => player.score === 0), true)
+  assert.equal(removed.current.playerId, "b")
+  assert.equal(removed.current.playerName, "Боря")
+  assert.equal(removed.lastSkip.kind, "leave")
+  assert.equal(isValidState(removed), true)
+  const afterRemoved = nextTurn(removed, { now: 1500 })
+  assert.equal(turnPlayer(afterRemoved).id, "c")
+
+  // Если игрок ушёл уже после ответа (экран разбора), следующий ход переходит после него.
+  let afterAnswer = setup()
+  afterAnswer = selectQuestion(afterAnswer, { playerId: "a", qid: "newyear-100", now: 1200 })
+  afterAnswer = answerQuestion(afterAnswer, { playerId: "a", qid: "newyear-100", choice: 0, now: 1300 })
+  afterAnswer = removePlayer(afterAnswer, { playerId: "a", now: 1400 })
+  assert.equal(afterAnswer.phase, "reveal")
+  assert.deepEqual(afterAnswer.players.map((player) => player.id), ["b", "c"])
+  assert.equal(afterAnswer.current.playerId, "a")
+  assert.equal(isValidState(afterAnswer), true)
+  assert.equal(turnPlayer(nextTurn(afterAnswer, { now: 1500 })).id, "b")
+
+  // Если ушли все игроки, комната возвращается в лобби и освобождает поле.
+  let one = setup()
+  one = selectQuestion(one, { playerId: "a", qid: "games-100", now: 1200 })
+  one = answerQuestion(one, { playerId: "a", qid: "games-100", choice: 1, now: 1300 })
+  one = nextTurn(one, { now: 1400 })
+  one = removePlayer(one, { playerId: "a", now: 1500 })
+  one = removePlayer(one, { playerId: "b", now: 1600 })
+  assert.equal(one.players.length, 1)
+  one = removePlayer(one, { playerId: "c", now: 1700 })
+  assert.equal(one.players.length, 0)
+  assert.equal(one.phase, "lobby")
+  assert.equal(one.closed.length, 0)
+  assert.equal(one.current, null)
+  assert.equal(isValidState(one), true)
+})
+
+test("валидация состояний с ведущим-игроком, ведущим-наблюдателем и старыми комнатами", () => {
+  const hostOnly = createInitialState({ room: "r", hostId: "h", hostName: "В", hostPlays: false })
+  assert.equal(isValidState(hostOnly), true)
+  assert.equal(isValidState({ ...hostOnly, players: [{ id: "h", name: "В", score: 0, joinedAt: 1 }] }), false)
+  const playing = createInitialState({ room: "r", hostId: "h", hostName: "В", hostPlays: true })
+  assert.equal(isValidState(playing), true)
+  assert.equal(isValidState({ ...playing, players: [] }), false)
+  // Легаси-состояние без hostPlays/hostName, где ведущий был игроком.
+  const { hostPlays, hostName, ...legacy } = playing
+  assert.equal(isValidState(legacy), true)
+  assert.equal(isValidState({ ...legacy, players: [] }), false)
+  assert.equal(isValidState({ ...playing, hostPlays: "yes" }), false)
+  assert.equal(isValidState({ ...playing, hostName: 42 }), false)
 })

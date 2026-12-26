@@ -17,10 +17,13 @@ import {
   nextTurn,
   normalizeName,
   noteFrequency,
+  removePlayer,
   remainingQuestions,
   restartGame,
   roomFromSearch,
   selectQuestion,
+  setHostMode,
+  skipTurn,
   startGame,
   timeoutQuestion,
   turnPlayer,
@@ -49,9 +52,11 @@ const app = {
   hostInitialized: false,
   hostFormVisible: false,
   pendingHostName: "",
+  pendingHostPlays: true,
   joining: false,
   joinError: "",
   joinDraftName: "",
+  leaving: false,
   pendingChoice: null,
   audioCtx: null,
   audioNodes: [],
@@ -188,6 +193,35 @@ function stateSignature(state) {
   if (!state) return ""
   const { updatedAt, ...rest } = state
   return JSON.stringify(rest)
+}
+
+function hostNameOf(state) {
+  return state?.hostName || state?.players?.find((player) => player.id === state.hostId)?.name || "Ведущий"
+}
+
+function hostPlaysOf(state) {
+  if (!state) return true
+  if (typeof state.hostPlays === "boolean") return state.hostPlays
+  return state.players.some((player) => player.id === state.hostId)
+}
+
+function hostModeField(selected = "play") {
+  const play = selected !== "host-only"
+  return `<fieldset class="sv-role-field">
+    <legend>Ваша роль в игре</legend>
+    <label class="sv-role-option">
+      <input type="radio" name="hostMode" value="play" ${play ? "checked" : ""}>
+      <span><strong>Играю с вами</strong><small>Вы в табло, отвечаете на вопросы и ходите первым</small></span>
+    </label>
+    <label class="sv-role-option">
+      <input type="radio" name="hostMode" value="host-only" ${play ? "" : "checked"}>
+      <span><strong>Только веду игру</strong><small>Не участвуете в раунде: старт, пропуск ходов, следующий вопрос</small></span>
+    </label>
+  </fieldset>`
+}
+
+function readHostMode(form) {
+  return form?.querySelector('input[name="hostMode"]:checked')?.value !== "host-only"
 }
 
 function stopAudioIfNeeded(previous, next) {
@@ -458,7 +492,7 @@ async function startHost(room, pendingName) {
     return
   }
   if (pendingName) {
-    createHostState(pendingName)
+    createHostState(pendingName, app.pendingHostPlays !== false)
     return
   }
   app.hostFormVisible = true
@@ -488,13 +522,14 @@ async function startPlayer(room) {
 }
 
 function adoptHostState(state) {
-  app.state = { ...state, updatedAt: Date.now() }
+  const hostPlays = hostPlaysOf(state)
+  const hostName = hostNameOf(state)
+  app.state = { ...state, hostPlays, hostName, updatedAt: Date.now() }
   app.hostInitialized = true
   app.hostFormVisible = false
   app.pendingHostName = ""
   app.playerId = state.hostId
-  const host = state.players.find((player) => player.id === state.hostId)
-  app.name = host?.name || "Ведущий"
+  app.name = hostName
   writePlayerId(app.room, app.playerId)
   writeSnapshot(app.state)
   setUrl(app.room, true)
@@ -504,7 +539,7 @@ function adoptHostState(state) {
   syncHostTimer()
 }
 
-function createHostState(name) {
+function createHostState(name, hostPlays = app.pendingHostPlays !== false) {
   const clean = normalizeName(name)
   if (!clean) {
     app.hostFormVisible = true
@@ -513,9 +548,11 @@ function createHostState(name) {
   }
   let hostId = readPlayerId(app.room)
   if (!hostId || !hostId.startsWith("h")) hostId = `h${randomId(9)}`
-  const state = createInitialState({ room: app.room, hostId, hostName: clean, now: Date.now() })
+  const plays = hostPlays !== false
+  const state = createInitialState({ room: app.room, hostId, hostName: clean, hostPlays: plays, now: Date.now() })
   app.playerId = hostId
   app.name = clean
+  app.pendingHostPlays = plays
   writePlayerId(app.room, hostId)
   app.state = { ...state, updatedAt: Date.now() }
   writeSnapshot(app.state)
@@ -530,7 +567,7 @@ function createHostState(name) {
   syncHostTimer()
 }
 
-function createHostFromLanding(name) {
+function createHostFromLanding(name, hostPlays = true) {
   const clean = normalizeName(name)
   if (!clean) return
   clearConnectionTimers()
@@ -540,6 +577,7 @@ function createHostFromLanding(name) {
   app.name = clean
   app.state = null
   app.pendingHostName = clean
+  app.pendingHostPlays = hostPlays !== false
   app.hostFormVisible = false
   setUrl(app.room, true)
   startHost(app.room, clean)
@@ -581,7 +619,19 @@ function syncHostTimer() {
 function handleStateMessage(payload) {
   if (!app.room) return
   const text = payload?.toString?.() ?? ""
-  if (!text) return
+  if (!text) {
+    if (app.role === "player" && !app.leaving) {
+      stopMelody(false)
+      window.clearInterval(app.countdownTimer)
+      window.clearTimeout(app.joinTimer)
+      window.clearTimeout(app.pendingTimer)
+      app.joining = false
+      app.pendingChoice = null
+      app.state = null
+      renderRoomClosed()
+    }
+    return
+  }
   let state
   try {
     state = JSON.parse(text)
@@ -641,6 +691,9 @@ function handleActionMessage(payload) {
   if (action.type === "join") {
     if (typeof action.playerId !== "string" || !action.playerId) return
     setHostState(addPlayer(app.state, { playerId: action.playerId, name: action.name, now }))
+  } else if (action.type === "leave") {
+    if (typeof action.playerId !== "string" || !action.playerId) return
+    setHostState(removePlayer(app.state, { playerId: action.playerId, now }))
   } else if (action.type === "select") {
     setHostState(selectQuestion(app.state, { playerId: action.playerId, qid: action.qid, now }))
   } else if (action.type === "answer") {
@@ -670,6 +723,20 @@ function onClick(event) {
     if (app.role === "host" && app.state) setHostState(nextTurn(app.state, { now: Date.now() }))
   } else if (action === "restart") {
     if (app.role === "host" && app.state) setHostState(restartGame(app.state, { now: Date.now() }))
+  } else if (action === "host-mode") {
+    if (app.role === "host" && app.state) {
+      setHostState(setHostMode(app.state, { hostPlays: button.dataset.mode === "play", hostId: app.playerId, now: Date.now() }))
+    }
+  } else if (action === "skip") {
+    if (app.role === "host" && app.state) {
+      setHostState(skipTurn(app.state, { hostId: app.playerId, now: Date.now() }))
+    }
+  } else if (action === "remove-player") {
+    removePlayerByHost(button.dataset.playerId, button.dataset.playerName || "")
+  } else if (action === "leave") {
+    leaveRoom()
+  } else if (action === "close-room") {
+    closeRoom()
   } else if (action === "audio") {
     const key = button.dataset.melody
     if (app.audioPlaying && app.audioKey === key) stopMelody(true)
@@ -691,7 +758,7 @@ function onSubmit(event) {
       return
     }
     showFormError(form, "")
-    createHostFromLanding(name)
+    createHostFromLanding(name, readHostMode(form))
   } else if (kind === "enter") {
     const codeInput = form.querySelector("[data-sv-code]")
     const code = roomFromSearch(`?room=${encodeURIComponent(codeInput?.value || "")}`).room
@@ -714,7 +781,8 @@ function onSubmit(event) {
       return
     }
     showFormError(form, "")
-    createHostState(name)
+    app.pendingHostPlays = readHostMode(form)
+    createHostState(name, app.pendingHostPlays)
   } else if (kind === "join") {
     if (!name) {
       showFormError(form, "Введите имя — оно появится в игре.")
@@ -763,6 +831,116 @@ function copyInvite() {
   } else {
     fallback()
   }
+}
+
+function leaveRoom() {
+  if (app.role !== "player" || !app.room) return
+  const phase = app.state?.phase
+  const activeGame = phase && phase !== "lobby" && phase !== "finished"
+  if (activeGame && !window.confirm("Выйти из комнаты? Ваши очки в этой партии не сохранятся.")) return
+  stopMelody(false)
+  window.clearInterval(app.countdownTimer)
+  window.clearTimeout(app.pendingTimer)
+  window.clearTimeout(app.joinTimer)
+  app.pendingChoice = null
+  app.joining = false
+  if (app.name) writeSession("svoyak:join-name", app.name)
+  if (app.client && app.connected && app.playerId) {
+    try {
+      app.client.publish(
+        actionsTopic(),
+        JSON.stringify({ type: "leave", playerId: app.playerId, sentAt: Date.now() }),
+        { qos: 1 },
+      )
+    } catch {
+      // Если сообщение не уйдёт, ведущий сможет убрать игрока вручную.
+    }
+  }
+  app.leaving = true
+  window.setTimeout(finishLeave, 320)
+}
+
+function finishLeave() {
+  if (!app.leaving) return
+  app.leaving = false
+  const client = app.client
+  app.client = null
+  app.connected = false
+  app.role = null
+  app.room = ""
+  app.state = null
+  app.playerId = ""
+  app.name = ""
+  app.joining = false
+  app.pendingChoice = null
+  stopMelody(false)
+  clearConnectionTimers()
+  try {
+    client?.end(true)
+  } catch {
+    // ignore
+  }
+  try {
+    history.replaceState(null, "", location.pathname)
+  } catch {
+    // ignore
+  }
+  renderLanding()
+  toast("Вы вышли из комнаты — место свободно.")
+}
+
+function closeRoom() {
+  if (app.role !== "host" || !app.room) return
+  if (!window.confirm("Закрыть комнату? Все игроки потеряют доступ к этой партии.")) return
+  const client = app.client
+  const topic = stateTopic()
+  const room = app.room
+  stopMelody(false)
+  clearConnectionTimers()
+  if (client && app.connected) {
+    try {
+      client.publish(topic, "", { qos: 1, retain: true })
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    window.localStorage.removeItem(snapshotKey(room))
+  } catch {
+    // ignore
+  }
+  app.client = null
+  app.connected = false
+  app.role = null
+  app.hostInitialized = false
+  app.state = null
+  app.room = ""
+  app.playerId = ""
+  app.name = ""
+  app.pendingHostName = ""
+  window.setTimeout(() => {
+    try {
+      client?.end(true)
+    } catch {
+      // ignore
+    }
+  }, 280)
+  try {
+    history.replaceState(null, "", location.pathname)
+  } catch {
+    // ignore
+  }
+  renderLanding()
+  toast("Комната закрыта. Игроки отключены.")
+}
+
+function removePlayerByHost(playerId, name) {
+  if (app.role !== "host" || !app.state || !playerId) return
+  if (playerId === app.state.hostId) return
+  const label = name || app.state.players.find((player) => player.id === playerId)?.name || "игрока"
+  if (!window.confirm(`Убрать игрока ${label} из комнаты? Очки и ход игрока будут потеряны.`)) return
+  stopMelody(false)
+  setHostState(removePlayer(app.state, { playerId, now: Date.now() }))
 }
 
 function selectBoardQuestion(qid) {
@@ -903,6 +1081,19 @@ function renderWaiting() {
   </section>`
 }
 
+function renderRoomClosed() {
+  setReady(true)
+  dom.root.innerHTML = `<section class="sv-entry sv-entry-single">
+    <div class="sv-entry-card sv-entry-card-narrow">
+      <span class="sv-sticker">Новогодняя викторина</span>
+      <p class="sv-eyebrow">Комната закрыта</p>
+      <h2>Игра завершена</h2>
+      <p class="sv-entry-desc">Ведущий закрыл комнату. Спасибо за игру — возвращайтесь на главную, чтобы создать новую или присоединиться по новой ссылке.</p>
+      <a class="sv-btn sv-btn-gold sv-btn-wide" href="newyear-quiz.html">На главную</a>
+    </div>
+  </section>`
+}
+
 function renderHostForm(error = "") {
   setReady(true)
   app.hostFormVisible = true
@@ -911,11 +1102,12 @@ function renderHostForm(error = "") {
       <span class="sv-sticker">Комната ${esc(app.room)}</span>
       <p class="sv-eyebrow">Ведущий</p>
       <h2>Создайте игру</h2>
-      <p class="sv-entry-desc">Введите имя — комната откроется, и вы сможете позвать игроков. Вы будете ведущим и первым игроком.</p>
+      <p class="sv-entry-desc">Введите имя — комната откроется, и вы сможете позвать игроков. Выберите, играть вместе со всеми или только вести игру; режим можно поменять в лобби до старта.</p>
       <form data-sv-form="host-create" novalidate>
         <label class="sv-field">Ваше имя
           <input class="sv-input" name="name" data-sv-name maxlength="24" autocomplete="nickname" placeholder="Например, Дед Мороз" required>
         </label>
+        ${hostModeField(app.pendingHostPlays === false ? "host-only" : "play")}
         <p class="sv-form-error" data-sv-error ${error ? "" : "hidden"}>${esc(error)}</p>
         <button class="sv-btn sv-btn-gold sv-btn-wide" type="submit">Создать игру →</button>
       </form>
@@ -954,18 +1146,19 @@ function renderLanding() {
   dom.root.innerHTML = `<section class="sv-entry">
     <div class="sv-entry-head">
       <span class="sv-sticker">🎄 Новый год · Викторина</span>
-  <h2>Сыграем в «Новогоднюю викторину»?</h2>
-      <p>Ведущий создаёт комнату, игроки входят по ссылке и вводят имена. Ведущий тоже играет — его ход первый. Вопросы выбирают по очереди, а когда закрыты все 20, считаем очки и называем победителей.</p>
+      <h2>Сыграем в «Новогоднюю викторину»?</h2>
+      <p>Ведущий создаёт комнату, игроки входят по ссылке и вводят имена. Ведущий может играть вместе со всеми или только вести игру. Вопросы выбирают по очереди, а когда закрыты все 20, считаем очки и называем победителей.</p>
     </div>
     <div class="sv-entry-grid">
       <form class="sv-entry-card sv-entry-card-host" data-sv-form="create" novalidate>
         <span class="sv-entry-icon" aria-hidden="true">🎅</span>
         <p class="sv-eyebrow">Ведущий</p>
         <h3>Создать игру</h3>
-        <p class="sv-entry-desc">Получите комнату и ссылку-приглашение. Вы будете ведущим и первым игроком.</p>
+        <p class="sv-entry-desc">Получите комнату и ссылку-приглашение. Выберите, играть вместе со всеми или только вести игру.</p>
         <label class="sv-field">Ваше имя
           <input class="sv-input" name="name" data-sv-name maxlength="24" autocomplete="nickname" placeholder="Например, Дед Мороз" required>
         </label>
+        ${hostModeField("play")}
         <p class="sv-form-error" data-sv-error hidden></p>
         <button class="sv-btn sv-btn-gold sv-btn-wide" type="submit">Создать комнату →</button>
       </form>
@@ -996,6 +1189,12 @@ function renderLanding() {
 function buildShell(state, inner) {
   const joined = app.role === "host" || state.players.some((player) => player.id === app.playerId)
   const roleText = app.role === "host" ? "Вы ведущий" : joined ? "Вы игрок" : "Вы зритель"
+  const exitButton =
+    app.role === "host"
+      ? '<button class="sv-mini-btn sv-exit-btn" type="button" data-sv-action="close-room">Закрыть комнату</button>'
+      : joined
+        ? '<button class="sv-mini-btn sv-exit-btn" type="button" data-sv-action="leave">Выйти из комнаты</button>'
+        : ""
   return `<div class="sv-shell">
     <div class="sv-topbar">
       <div class="sv-room">
@@ -1004,6 +1203,7 @@ function buildShell(state, inner) {
         <button class="sv-mini-btn" type="button" data-sv-action="copy">Пригласить</button>
       </div>
       <div class="sv-topmeta">
+        ${exitButton}
         <span class="sv-conn" data-sv-connection>онлайн</span>
         <span class="sv-role">${roleText}</span>
       </div>
@@ -1066,9 +1266,10 @@ function buildJoinScreen(state) {
 }
 
 function joinDescriptionHtml(state) {
-  const host = state.players.find((player) => player.id === state.hostId)
+  const hostName = hostNameOf(state)
+  const hostRole = hostPlaysOf(state) ? "играет вместе с вами" : "только ведёт игру"
   const running = state.phase !== "lobby"
-  return `${host ? `Ведущий — <strong>${esc(host.name)}</strong>. ` : ""}${running ? "Игра уже идёт: вы присоединитесь с нулём очков." : "Скоро начнём — имя появится в лобби и на табло."}`
+  return `Ведущий — <strong>${esc(hostName)}</strong> (${hostRole}). ${running ? "Игра уже идёт: вы присоединитесь с нулём очков." : "Скоро начнём — имя появится в лобби и на табло."}`
 }
 
 /** Обновляет форму входа на месте, не пересоздавая поле имени. */
@@ -1103,15 +1304,33 @@ function buildScreen(state) {
 
 function buildLobby(state) {
   const isHost = app.role === "host"
+  const hostPlays = hostPlaysOf(state)
+  const hostName = hostNameOf(state)
   const canStart = state.players.length >= MIN_PLAYERS
   const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.room)}`
+  const hostRow = hostPlays
+    ? ""
+    : `<li class="sv-player-card sv-player-card-hostonly">
+        ${avatar({ id: state.hostId, name: hostName }, -1)}
+        <div class="sv-player-name"><strong>${esc(hostName)}</strong> <span class="sv-tag">ведущий</span></div>
+        <span class="sv-ready">не играет</span>
+      </li>`
   const players = state.players.map((player, index) => `<li class="sv-player-card">
       ${avatar(player, index)}
       <div class="sv-player-name"><strong>${esc(player.name)}</strong>${player.id === state.hostId ? ' <span class="sv-tag">ведущий</span>' : ""}</div>
       <span class="sv-ready">готов${player.id === state.hostId ? "" : "!"}</span>
+      ${isHost && player.id !== state.hostId ? `<button class="sv-player-remove" type="button" data-sv-action="remove-player" data-player-id="${esc(player.id)}" data-player-name="${esc(player.name)}" title="Убрать игрока из комнаты" aria-label="Убрать игрока ${esc(player.name)}">×</button>` : ""}
     </li>`).join("")
+  const modeSwitch = isHost
+    ? `<div class="sv-mode-switch" role="group" aria-label="Режим ведущего">
+        <button type="button" class="sv-mode-btn ${hostPlays ? "is-active" : ""}" data-sv-action="host-mode" data-mode="play" aria-pressed="${hostPlays}">Играю с вами</button>
+        <button type="button" class="sv-mode-btn ${hostPlays ? "" : "is-active"}" data-sv-action="host-mode" data-mode="host-only" aria-pressed="${!hostPlays}">Только веду</button>
+      </div>
+      <p class="sv-mode-note">${hostPlays ? "Вы в списке игроков и ходите первым." : "Вы не участвуете в раунде: запускаете игру, пропускаете ходы и открываете следующий вопрос."}</p>`
+    : ""
   const controls = isHost
-    ? `<div class="sv-actions">
+    ? `${modeSwitch}
+      <div class="sv-actions">
         <button class="sv-btn sv-btn-gold sv-btn-wide" type="button" data-sv-action="start" ${canStart ? "" : "disabled"}>Начать игру →</button>
       </div>
       ${canStart ? "" : `<p class="sv-wait-note">Нужно хотя бы ${MIN_PLAYERS} игрока: позовите ещё одного-двух по ссылке выше.</p>`}`
@@ -1120,7 +1339,8 @@ function buildLobby(state) {
     <div class="sv-lobby-head">
       <span class="sv-sticker sv-sticker-gold">Комната открыта</span>
       <h2>Лобби</h2>
-      <p>Позовите друзей по ссылке. Когда все в сборе, ведущий нажмёт «Начать игру» — и первый ход будет за ним.</p>
+      <p>Позовите друзей по ссылке. Когда все в сборе, ведущий нажмёт «Начать игру»: если он играет, первый ход — за ним; если только ведёт — первым выбирает игрок.</p>
+      <p class="sv-lobby-hostline">${hostPlays ? `🎮 <strong>${esc(hostName)}</strong> играет вместе с вами` : `🎩 <strong>${esc(hostName)}</strong> только ведёт игру`}</p>
       <div class="sv-invite-row">
         <code class="sv-link" title="${esc(invite)}">${esc(invite)}</code>
         <button class="sv-btn sv-btn-gold" type="button" data-sv-action="copy">Скопировать ссылку</button>
@@ -1129,7 +1349,7 @@ function buildLobby(state) {
     <div class="sv-lobby-grid">
       <div class="sv-lobby-players">
         <div class="sv-section-head"><h3>Игроки</h3><span>${state.players.length} / ${MAX_PLAYERS}</span></div>
-        <ul class="sv-player-list">${players}</ul>
+        <ul class="sv-player-list">${hostRow}${players}</ul>
         ${controls}
       </div>
       <aside class="sv-lobby-rules">
@@ -1139,6 +1359,7 @@ function buildLobby(state) {
           <li>На ответ — 60 секунд. Верный ответ приносит очки, неверный или пропущенный — не приносит.</li>
           <li>После ответа ход переходит следующему игроку. Вопрос закрывается.</li>
           <li>Когда все 20 вопросов закрыты, игра заканчивается: считаем очки, называем победителей и призёров.</li>
+          <li>Если игрок отошёл или пропала связь, ведущий может пропустить его ход или убрать из комнаты. Кнопка «Выйти из комнаты» сразу освобождает место.</li>
         </ol>
         <p class="sv-rule-note">🎄 В колоде четыре темы: Новый год, видеоигры, процедурные алгоритмы и материал лекций. Попадаются вопросы с картинками и музыкой — включите звук!</p>
       </aside>
@@ -1147,18 +1368,21 @@ function buildLobby(state) {
 }
 
 function buildScoreboard(state) {
+  const canManage = app.role === "host"
   const activeId =
     state.phase === "board"
       ? turnPlayer(state)?.id
       : state.phase === "question" || state.phase === "reveal"
         ? state.current?.playerId
         : ""
-  const activeWord = state.phase === "board" ? "ходит" : "отвечает"
+  const activeWord =
+    state.phase === "board" ? "ходит" : state.phase === "reveal" && state.current?.skipped ? "пропущен" : "отвечает"
   const rows = state.players
     .map((player, index) => `<li class="sv-score-row ${player.id === activeId ? "is-active" : ""}">
       ${avatar(player, index)}
       <div class="sv-score-name"><strong>${esc(player.name)}${player.id === state.hostId ? ' <span class="sv-score-host" title="Ведущий" aria-label="Ведущий">★</span>' : ""}</strong>${player.id === activeId ? `<small>${activeWord}</small>` : ""}</div>
       <span class="sv-score-points">${formatScore(player.score)}</span>
+      ${canManage && player.id !== state.hostId ? `<button class="sv-score-remove" type="button" data-sv-action="remove-player" data-player-id="${esc(player.id)}" data-player-name="${esc(player.name)}" title="Убрать игрока из комнаты" aria-label="Убрать игрока ${esc(player.name)}">×</button>` : ""}
     </li>`)
     .join("")
   return `<aside class="sv-side" aria-label="Счёт игроков">
@@ -1167,10 +1391,20 @@ function buildScoreboard(state) {
   </aside>`
 }
 
+function skipNoticeHtml(state) {
+  const info = state.lastSkip
+  if (!info) return ""
+  if (info.kind === "turn") return `<p class="sv-skip-note">Ведущий пропустил ход: ${esc(info.name)}.</p>`
+  if (info.kind === "leave") return `<p class="sv-skip-note">Игрок ${esc(info.name)} больше не в комнате — ход перешёл следующему.</p>`
+  return ""
+}
+
 function buildBoard(state) {
+  const isHost = app.role === "host"
   const current = turnPlayer(state)
   const myTurn = current?.id === app.playerId
   const canSelect = myTurn && (app.role === "host" || app.connected)
+  const canSkip = isHost && state.players.length > 1 && current && current.id !== state.hostId
   const closed = new Set(state.closed)
   const headers = CATEGORIES.map((category) =>
     `<div class="sv-cat-head sv-tone-${category.tone}" title="${esc(category.title)}"><span class="sv-cat-icon" aria-hidden="true">${category.icon}</span><span>${esc(category.short)}</span></div>`,
@@ -1192,7 +1426,17 @@ function buildBoard(state) {
   const headline = myTurn ? "Ваш ход!" : `Ходит ${esc(current?.name || "игрок")}`
   const hint = myTurn
     ? "Выберите тему и стоимость вопроса. Вопрос откроется всем, а ответить сможете только вы — на это 60 секунд."
-    : `Ждём, пока ${esc(current?.name || "игрок")} выберет вопрос. Потом ход перейдёт к следующему игроку.`
+    : app.role === "host"
+      ? `Ждём, пока ${esc(current?.name || "игрок")} выберет вопрос. Если игрок отошёл или пропала связь — нажмите «Пропустить ход».`
+      : `Ждём, пока ${esc(current?.name || "игрок")} выберет вопрос. Потом ход перейдёт к следующему игроку.`
+  const boardNote = myTurn
+    ? "Закрытые вопросы не возвращаются — каждый вопрос играется один раз."
+    : app.role === "host"
+      ? "Вы ведёте игру: игроки выбирают вопросы сами. Если кто-то отошёл — «Пропустить ход» или × в счёте."
+      : "Поле откроется для выбора, когда очередь дойдёт до вас."
+  const skipBtn = canSkip
+    ? `<button class="sv-btn sv-btn-dark sv-skip-btn" type="button" data-sv-action="skip" title="Передать ход следующему игроку без выбора вопроса">Пропустить ход →</button>`
+    : ""
   return `<section class="sv-play">
     <div class="sv-play-head">
       <div>
@@ -1200,14 +1444,18 @@ function buildBoard(state) {
         <h2>${headline}</h2>
         <p class="sv-play-hint">${hint}</p>
       </div>
-      <div class="sv-clock" aria-label="Очков за вопрос: от 100 до 500">🎁 100–500</div>
+      <div class="sv-head-actions">
+        ${skipBtn}
+        <div class="sv-clock" aria-label="Очков за вопрос: от 100 до 500">🎁 100–500</div>
+      </div>
     </div>
+    ${skipNoticeHtml(state)}
     <div class="sv-play-grid">
       <div>
         <div class="sv-board ${myTurn ? "is-my-turn" : ""}" role="group" aria-label="Поле вопросов">
           ${headers}${cells}
         </div>
-        <p class="sv-board-note">${myTurn ? "Закрытые вопросы не возвращаются — каждый вопрос играется один раз." : "Поле откроется для выбора, когда очередь дойдёт до вас."}</p>
+        <p class="sv-board-note">${boardNote}</p>
       </div>
       ${buildScoreboard(state)}
     </div>
@@ -1246,9 +1494,12 @@ function buildQuestion(state) {
   const question = getQuestion(state.current.qid)
   if (!question) return ""
   const category = getCategory(question.category)
+  const isHost = app.role === "host"
   const currentPlayer = state.players.find((player) => player.id === state.current.playerId)
+  const currentName = currentPlayer?.name || state.current.playerName || "игрок"
   const myTurn = state.current.playerId === app.playerId
   const canAnswer = myTurn && (app.role === "host" || app.connected) && app.pendingChoice === null
+  const canSkip = isHost && state.players.length > 1 && state.current.playerId !== state.hostId
   const remaining = Math.max(0, Math.ceil((state.current.deadlineAt - Date.now()) / 1_000))
   const options = question.options
     .map((option, index) => {
@@ -1259,20 +1510,28 @@ function buildQuestion(state) {
       </button>`
     })
     .join("")
-  const headline = myTurn ? "Ваш вопрос!" : `Отвечает ${esc(currentPlayer?.name || "игрок")}`
+  const headline = myTurn ? "Ваш вопрос!" : `Отвечает ${esc(currentName)}`
   const status = myTurn
     ? app.pendingChoice !== null
       ? "Отправляем ответ…"
       : "Выберите один вариант. Ответ принимается один раз — не торопитесь."
-    : "Ждём ответ. Правильный вариант и разбор появятся сразу после ответа."
+    : app.role === "host"
+      ? "Ждём ответ игрока. Если он отошёл или пропала связь — нажмите «Пропустить ход»."
+      : "Ждём ответ. Правильный вариант и разбор появятся сразу после ответа."
+  const skipBtn = canSkip
+    ? `<button class="sv-btn sv-btn-dark sv-skip-btn" type="button" data-sv-action="skip" title="Закрыть вопрос без очков и передать ход дальше">Пропустить ход →</button>`
+    : ""
   return `<section class="sv-play">
     <div class="sv-play-head">
       <div>
         <p class="sv-eyebrow">${esc(category.title)} · ${question.value} очков</p>
         <h2>${headline}</h2>
-        <p class="sv-play-hint">${myTurn ? "Это ваш ход. За верный ответ — " + question.value + " очков." : "Ход принадлежит другому игроку — можно тоже подумать над ответом."}</p>
+        <p class="sv-play-hint">${myTurn ? "Это ваш ход. За верный ответ — " + question.value + " очков." : app.role === "host" ? "Игрок отвечает. Если он отошёл или пропала связь — нажмите «Пропустить ход»." : "Ход принадлежит другому игроку — можно тоже подумать над ответом."}</p>
       </div>
-      <div class="sv-clock" data-sv-clock><span data-countdown>${remaining}</span> с</div>
+      <div class="sv-head-actions">
+        ${skipBtn}
+        <div class="sv-clock" data-sv-clock><span data-countdown>${remaining}</span> с</div>
+      </div>
     </div>
     <div class="sv-play-grid">
       <article class="sv-question">
@@ -1295,8 +1554,10 @@ function buildReveal(state) {
   if (!question) return ""
   const category = getCategory(question.category)
   const player = state.players.find((item) => item.id === state.current.playerId)
+  const playerName = state.current.playerName || player?.name || "Игрок"
   const correct = state.current.correct === true
   const timedOut = state.current.timedOut === true
+  const skipped = state.current.skipped === true
   const chosen = state.current.chosen
   const options = question.options
     .map((option, index) => {
@@ -1310,14 +1571,16 @@ function buildReveal(state) {
       </button>`
     })
     .join("")
-  const noteTitle = correct ? `+${state.current.gained} очков` : timedOut ? "Время вышло" : "Неверный ответ"
-  const noteTail = `${esc(player?.name || "Игрок")} — ${correct ? "верно" : timedOut ? "без ответа" : "неверно"}`
-  const headline = correct ? "Верно!" : "Не в этот раз"
-  const sub = correct
-    ? "Отличный ход — очки уходят на счёт игрока."
-    : timedOut
-      ? "Ответ не успел прийти — вопрос всё равно закрыт."
-      : "Ничего страшного: вопрос закрыт, а ход уже переходит дальше."
+  const noteTitle = skipped ? "Ход пропущен" : correct ? `+${state.current.gained} очков` : timedOut ? "Время вышло" : "Неверный ответ"
+  const noteTail = `${esc(playerName)} — ${skipped ? "без ответа" : correct ? "верно" : timedOut ? "без ответа" : "неверно"}`
+  const headline = skipped ? "Ход пропущен" : correct ? "Верно!" : "Не в этот раз"
+  const sub = skipped
+    ? "Ведущий пропустил ход игрока — вопрос закрыт без очков, а ход переходит дальше."
+    : correct
+      ? "Отличный ход — очки уходят на счёт игрока."
+      : timedOut
+        ? "Ответ не успел прийти — вопрос всё равно закрыт."
+        : "Ничего страшного: вопрос закрыт, а ход уже переходит дальше."
   const nextControls =
     app.role === "host"
       ? `<div class="sv-actions"><button class="sv-btn sv-btn-gold" type="button" data-sv-action="next">Следующий ход →</button></div>`
@@ -1329,7 +1592,7 @@ function buildReveal(state) {
         <h2>${headline}</h2>
         <p class="sv-play-hint">${sub}</p>
       </div>
-      <div class="sv-clock" aria-label="Ответ принят">${correct ? "✓" : "×"}</div>
+      <div class="sv-clock" aria-label="Ответ принят">${skipped ? "→" : correct ? "✓" : "×"}</div>
     </div>
     <div class="sv-play-grid">
       <article class="sv-question">
@@ -1340,7 +1603,7 @@ function buildReveal(state) {
         <h3 class="sv-question-text">${esc(question.question)}</h3>
         ${buildMedia(question)}
         <div class="sv-options" role="group" aria-label="Варианты ответа">${options}</div>
-        <div class="sv-answer-note ${correct ? "is-ok" : "is-bad"}">
+        <div class="sv-answer-note ${skipped ? "is-skip" : correct ? "is-ok" : "is-bad"}">
           <strong>${noteTitle}</strong>
           <span>${noteTail}</span>
         </div>
@@ -1392,11 +1655,12 @@ function buildFinal(state, { spectator = false } = {}) {
       ${avatar(player, index)}
       <div class="sv-result-name"><strong>${esc(player.name)}${player.id === state.hostId ? ' <span class="sv-tag">ведущий</span>' : ""}</strong></div>
       <span class="sv-result-score">${formatScore(player.score)}<small> очков</small></span>
+      ${isHost && player.id !== state.hostId ? `<button class="sv-result-remove" type="button" data-sv-action="remove-player" data-player-id="${esc(player.id)}" data-player-name="${esc(player.name)}" title="Убрать игрока из комнаты" aria-label="Убрать игрока ${esc(player.name)}">×</button>` : ""}
     </li>`)
     .join("")
   const lastBlock =
     lastQuestion && state.last
-      ? `<p class="sv-last-result"><strong>Последний вопрос:</strong> ${esc(lastQuestion.question)} — ${state.last.correct ? "верно" : "неверно"}; правильный ответ: ${esc(lastQuestion.options[lastQuestion.correct])}.</p>`
+      ? `<p class="sv-last-result"><strong>Последний вопрос:</strong> ${esc(lastQuestion.question)} — ${state.last.skipped ? "ход пропущен" : state.last.correct ? "верно" : "неверно"}; правильный ответ: ${esc(lastQuestion.options[lastQuestion.correct])}.</p>`
       : ""
   let controls = ""
   if (isHost) {
