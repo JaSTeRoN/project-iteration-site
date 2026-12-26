@@ -53,13 +53,9 @@
       </div>
       <div class="apps-filter-body" id="apps-filter-body" data-apps-filter-body hidden>
         <div class="apps-filter-row">
-          <label class="apps-filter-field" for="apps-filter-title-input">
-            <span class="apps-filter-label">Название</span>
-            <input class="apps-filter-input" id="apps-filter-title-input" type="search" data-apps-filter-title autocomplete="off" spellcheck="false" placeholder="Например, Вороного">
-          </label>
-          <label class="apps-filter-field" for="apps-filter-desc-input">
-            <span class="apps-filter-label">Текст описания</span>
-            <input class="apps-filter-input" id="apps-filter-desc-input" type="search" data-apps-filter-desc autocomplete="off" spellcheck="false" placeholder="Например, способы создания">
+          <label class="apps-filter-field" for="apps-filter-query-input">
+            <span class="apps-filter-label">Название или описание</span>
+            <input class="apps-filter-input" id="apps-filter-query-input" type="search" data-apps-filter-query autocomplete="off" spellcheck="false" placeholder="Например, Вороной, Конвей или сюжет">
           </label>
           <div class="apps-filter-field apps-filter-field-tags">
             <span class="apps-filter-label" id="apps-filter-tags-label">Теги <em>можно выбрать несколько</em></span>
@@ -75,6 +71,7 @@
       <p>По этому запросу ничего не нашлось.</p>
       <button class="apps-filter-reset" type="button" data-apps-filter-reset="empty">Сбросить фильтры</button>
     </div>
+    <!-- Ключевые слова для скрытого поиска задаются в data-keywords у каждой карточки (через запятую). В интерфейсе они не выводятся; см. README → Поиск. -->
     <div class="apps-sections" id="apps-sections" data-apps-sections>
       <details class="apps-section apps-section-theory" open>
         <summary class="apps-section-summary">
@@ -95,14 +92,14 @@
             </summary>
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №1">
-                <a class="card" data-gate="wang.html" href="wang.html">
+                <a class="card" data-gate="wang.html" href="wang.html" data-keywords="Wang, Wang tiles, tile, tiles, тайлы, замощение, мозаика, бесшовность, стыковка, границы, текстуры, tiling, level generation, генерация уровней, карта, уровень, процедурная генерация">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Плитки Вана (Wang Tiles)</h2>
                   <p>Простой ассоциативный алгоритм для построения структуры уровня.</p>
                   <p class="gate-note" hidden></p>
                   <img src="assets/brand/voxel/wang_tiles.webp" alt="">
                 </a>
-                <a class="card" data-gate="rogue.html" href="rogue.html">
+                <a class="card" data-gate="rogue.html" href="rogue.html" data-keywords="Rogue, рогалик, roguelike, подземелье, подземелья, данжен, dungeon, лабиринт, комнаты, коридоры, процедурная генерация, уровни, 1980, классика, история игр, Michael Toy, Glenn Wichman, Ken Arnold, Майкл Той, Гленн Уичман, Кен Арнольд">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Генерация подземелий в Rogue</h2>
                   <p>Изучи, как генерируются уровни в оригинальной Rogue 1980 года, и пройдись по готовому уровню!</p>
@@ -122,25 +119,25 @@
             </summary>
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №2">
-                <a class="card" href="voronoi.html">
+                <a class="card" href="voronoi.html" data-keywords="Voronoi, Voronoi diagram, Вороной, Георгий Вороной, Делоне, Delaunay, триангуляция, Ллойд, Lloyd, релаксация Ллойда, ячейки, области, ближайший сосед, nearest neighbor, кластеризация, разбиение, многоугольники, процедурная генерация">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Диаграмма Вороного</h2>
                   <p>Построй диаграмму Вороного по шагам, сгладь её релаксацией Ллойда и попробуй песочницу.</p>
                   <img src="assets/brand/voxel/voronoi_card.webp" alt="">
                 </a>
-                <a class="card" href="perlin.html">
+                <a class="card" href="perlin.html" data-keywords="Perlin, Perlin noise, Кен Перлин, Ken Perlin, шум Перлина, градиентный шум, градиент, ландшафт, рельеф, карта высот, октавы, fBm, фрактал, текстура, процедурная текстура, Simplex, OpenSimplex, симплекс">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Шум Перлина</h2>
                   <p>Разберись, как из случайных градиентов получается плавный шум, и собери собственный ландшафт.</p>
                   <img src="assets/brand/voxel/terrain_editor.webp" alt="">
                 </a>
-                <a class="card" href="diamond-square.html">
+                <a class="card" href="diamond-square.html" data-keywords="Diamond-Square, diamond square, алмаз-квадрат, алмаз, midpoint displacement, срединное смещение, четыре угла, фрактал, фрактальный рельеф, ландшафт, рельеф, карта высот, генерация рельефа, процедурная генерация">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Diamond-Square</h2>
                   <p>Сгенерируй рельеф из четырёх углов: diamond- и square-шаги, карта высот и песочница.</p>
                   <img src="assets/brand/voxel/crystal_and_gold.webp" alt="">
                 </a>
-                <a class="card" href="life.html">
+                <a class="card" href="life.html" data-keywords="Конвей, Конвея, John Conway, Джон Конвей, Conway, Game of Life, Life, игра жизнь, клеточный автомат, клеточные автоматы, автомат, клетки, мигалка, мигалки, планер, планеры, глайдер, glider, колония, колонии, B3/S23, поколение, эволюция, симуляция">
                   <span class="tag tag-algorithm" data-tag="Алгоритм">Алгоритм</span>
                   <h2>Игра «Жизнь»</h2>
                   <p>Самый популярный клеточный автомат, имитирующий простейшую жизнь.</p>
@@ -159,7 +156,7 @@
             </summary>
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №3">
-                <a class="card" href="bestiary.html">
+                <a class="card" href="bestiary.html" data-keywords="ассет, ассеты, asset, assets, спрайт, спрайты, sprite, sprites, моб, мобы, монстр, монстры, бестиарий, bestiary, персонаж, персонажи, текстура, текстуры, 3D, модель, модели, грамматика, L-system, L-системы, параметрическая генерация, генетический алгоритм, эволюция, шум, части, процедурные ассеты, арт, art">
                   <span class="card-tags">
                     <span class="tag tag-art" data-tag="Арт-дизайн">Арт-дизайн</span>
                     <span class="tag tag-dev" data-tag="Разработка">Разработка</span>
@@ -168,7 +165,7 @@
                   <p>Изучи несколько различных способов автоматического создания материалов для игр с помощью алгоритмов и логики.</p>
                   <img src="assets/brand/voxel/control_panel.webp" alt="">
                 </a>
-                <a class="card" href="animation.html">
+                <a class="card" href="animation.html" data-keywords="анимация, анимации, скелет, скелетная анимация, риг, rig, rigging, скиннинг, skinning, пивот, пивоты, походка, walk cycle, вторичные движения, вторичная анимация, follow-through, overlap, кейфрейм, keyframe, keyframes, интерполяция, Воксель, Вокселя, Voxel, voxel, маскот, mascot, инверсная кинематика, IK, процедурная походка, движение">
                   <span class="card-tags">
                     <span class="tag tag-art" data-tag="Арт-дизайн">Арт-дизайн</span>
                     <span class="tag tag-dev" data-tag="Разработка">Разработка</span>
@@ -177,7 +174,7 @@
                   <p>Давай оживим Вокселя, добавив ему скелетную анимацию и вторичные движения.</p>
                   <img src="assets/brand/voxel/dash_smoke.webp" alt="">
                 </a>
-                <a class="card" href="narrative.html">
+                <a class="card" href="narrative.html" data-keywords="нарратив, narrative, сюжет, сюжеты, история, story, сторителлинг, storytelling, сценарий, граф истории, граф, узлы, ноды, структура сюжета, ветвление, branching, квест, квесты, диалог, диалоги, персонажи, жанр, тон, правила, журнал правил, драматургия, текст, нарративный дизайн, геймдизайн, процедурная генерация">
                   <span class="card-tags">
                     <span class="tag tag-narrative" data-tag="Нарративный дизайн">Нарративный дизайн</span>
                     <span class="tag tag-game" data-tag="Геймдизайн">Геймдизайн</span>
@@ -186,7 +183,7 @@
                   <p>Как с помощью простых узлов продумывать структуру сюжета.</p>
                   <img src="assets/brand/voxel/candlelight_reading.webp" alt="">
                 </a>
-                <a class="card" href="soundtrack.html">
+                <a class="card" href="soundtrack.html" data-keywords="музыка, саундтрек, soundtrack, адаптивная музыка, adaptive music, процедурная музыка, генеративная музыка, generative music, звук, аудио, саунд-дизайн, sound design, синтез, синтезатор, Web Audio, Web Audio API, лад, тональность, слои, вероятности, сцены, ритм, темп, мелодия, гармония, аккорды, секвенсор, секвенсер, композитор, процедурная композиция">
                   <span class="tag tag-sound" data-tag="Саунд-дизайн">Саунд-дизайн</span>
                   <h2>Процедурный и адаптивный саундтрек</h2>
                   <p>Создадим музыку, которая генерируется автоматически и подстраивается под происходящее на уровне!</p>
@@ -209,19 +206,19 @@
         </summary>
         <div class="apps-section-body">
           <section class="app-grid apps-grid" aria-label="Практика">
-            <a class="card" href="daw.html">
+            <a class="card" href="daw.html" data-keywords="студия, генеративная студия, DAW, daw, секвенсор, секвенсер, трек, треки, композитор, музыка, саундтрек, звук, аудио, Web Audio, сэмпл, сэмплы, бит, биты, синтезатор, аранжировка, микшер, эквалайзер, генеративная музыка, процедурная музыка, песочница, звуковая дорожка, MP3, FLAC, экспорт">
               <span class="tag tag-sound" data-tag="Саунд-дизайн">Саунд-дизайн</span>
               <h2>Генеративная студия</h2>
               <p>Представь себя композитором и генерируй саундтрек с помощью процедурных алгоритмов.</p>
               <img src="assets/brand/voxel/lute_player.webp" alt="">
             </a>
-            <a class="card" href="game-practice.html">
+            <a class="card" href="game-practice.html" data-keywords="геймдизайн, game design, дизайн игры, плохо, хорошо, антипаттерн, антипаттерны, паттерны, примеры, сравнение, решения, баланс, механика, механики, уровни, дизайн уровней, UX, пользовательский опыт, игровой опыт, критика, разбор, практика, полигон, game practice, ошибки, удачные решения">
               <span class="tag tag-game" data-tag="Геймдизайн">Геймдизайн</span>
               <h2>«Плохо» - «Хорошо» в геймдизайне</h2>
               <p>Изучи примеры хороших и плохих решений в базовом геймдизайне.</p>
               <img src="assets/brand/voxel/server_admin.webp" alt="">
             </a>
-            <a class="card" href="game-cards.html">
+            <a class="card" href="game-cards.html" data-keywords="карточки, колода, дека, deck, карточки геймдизайна, геймдизайн, game design, жанр, ограничение, ограничения, тема, темы, чувства, базовые чувства, эмоции, игровой опыт, переделай игру, короткий концепт, концепт, лист концепта, мозговой штурм, brainstorm, идеи, дизайн-документ, практика">
               <span class="tag tag-game" data-tag="Геймдизайн">Геймдизайн</span>
               <h2>Карточки геймдизайна</h2>
               <p>Как из ограничений, темы и жанра игры определить базовые чувства игрока.</p>
@@ -242,13 +239,13 @@
         </summary>
         <div class="apps-section-body">
           <section class="app-grid apps-grid" aria-label="Прочие">
-            <a class="card" href="newyear-quiz.html">
+            <a class="card" href="newyear-quiz.html" data-keywords="викторина, квиз, quiz, своя игра, новогодняя викторина, новый год, новогодняя, праздник, ёлка, Дед Мороз, Снегурочка, подарки, алгоритмы, процедурные алгоритмы, игры, вопросы, 20 вопросов, командная игра, онлайн, комната, ведущий, играть вместе">
               <span class="tag tag-quiz" data-tag="Викторина">Викторина</span>
               <h2>Новогодняя викторина</h2>
               <p>«Своя игра» по процедурным алгоритмам и играм с новогодним настроением!</p>
               <img src="assets/brand/voxel/jester.webp" alt="">
             </a>
-            <a class="card" href="snowflake.html">
+            <a class="card" href="snowflake.html" data-keywords="снежинка, снежинки, снег, зима, новый год, новогодняя, память, memory, игра на память, запоминание, угадывай, угадай, дизайн, симметрия, лучи, узоры, рисование, онлайн, комната, играем вместе, multiplayer, социальная игра, головоломка">
               <span class="tag tag-play" data-tag="Играем вместе">Играем вместе</span>
               <h2>Снежинка</h2>
               <p>Собери свою снежинку, запомни чужие - и угадывай их!</p>

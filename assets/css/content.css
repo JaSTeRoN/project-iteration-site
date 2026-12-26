@@ -645,7 +645,7 @@
 
 .apps-filter-row {
   display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.05fr) minmax(0, 1.57fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
   align-items: start;
   gap: 10px 14px;
 }
@@ -774,11 +774,7 @@
 
 @media (max-width: 900px) {
   .apps-filter-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .apps-filter-field-tags {
-    grid-column: 1 / -1;
+    grid-template-columns: 1fr;
   }
 }
 
@@ -795,7 +791,4 @@
     grid-template-columns: 1fr;
   }
 
-  .apps-filter-field-tags {
-    grid-column: auto;
-  }
 }

@@ -6,6 +6,7 @@ import {
   collectTagOptions,
   filtersAreActive,
   initAppsFilter,
+  keywordList,
   matchesApp,
   matchesSearchText,
   matchesToken,
@@ -15,66 +16,108 @@ import {
 } from "../assets/js/apps-filter.js"
 
 const appsHtml = readFileSync(new URL("../apps.html", import.meta.url), "utf8")
+const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8")
 
 test("нормализация и словарь токенов не зависят от регистра и ё/е", () => {
   assert.equal(normalizeSearchText("  Ёлка   и   Дед  "), "елка и дед")
   assert.deepEqual(searchTokens("  Процедурная   Анимация "), ["процедурная", "анимация"])
   assert.deepEqual(searchTokens(""), [])
-  assert.equal(tokenStem("музыка"), "музы")
+  assert.equal(tokenStem("музыка"), "музык")
   assert.equal(tokenStem("вороной"), "ворон")
-  assert.equal(tokenStem("игры"), "игр")
+  assert.equal(tokenStem("игры"), "игры")
+  assert.equal(tokenStem("колода"), "колод")
+  assert.equal(tokenStem("lloyd"), "lloyd")
   assert.equal(tokenStem("ван"), "ван")
   assert.equal(matchesToken("создадим музыку", "музыка"), true)
+  assert.equal(matchesToken("follow-through", "lloyd"), false)
 })
 
-test("поиск по названию и описанию: несколько слов ищутся вместе, словоформы учитываются", () => {
-  const voronoi = { title: "Диаграмма Вороного", tags: ["Алгоритм"] }
-  assert.equal(matchesApp(voronoi, { title: "вороной" }), true)
-  assert.equal(matchesApp(voronoi, { title: "ВОРОНОГО" }), true)
-  assert.equal(matchesApp(voronoi, { title: "вороной карта" }), false)
-  const soundtrack = { title: "Процедурный и адаптивный саундтрек", tags: ["Саунд-дизайн"] }
-  assert.equal(matchesApp(soundtrack, { title: "адаптивный саундтрек" }), true)
-  assert.equal(matchesApp(soundtrack, { title: "саунд" }), true)
-  assert.equal(matchesApp(soundtrack, { title: "анимация" }), false)
+test("ключевые слова хранятся строкой через запятую или массивом", () => {
+  assert.deepEqual(keywordList("Voronoi, Lloyd, Делоне"), ["Voronoi", "Lloyd", "Делоне"])
+  assert.deepEqual(keywordList("Конвей; Конвея; Conway"), ["Конвей", "Конвея", "Conway"])
+  assert.deepEqual(keywordList(["сюжет", " граф "]), ["сюжет", "граф"])
+  assert.deepEqual(keywordList(""), [])
+  assert.deepEqual(keywordList(null), [])
+})
+
+test("единое поле ищет по названию, описанию и скрытым ключевым словам", () => {
+  const voronoi = {
+    title: "Диаграмма Вороного",
+    description: "Построй диаграмму Вороного по шагам, сгладь её релаксацией Ллойда и попробуй песочницу.",
+    keywords: ["Voronoi", "Voronoi diagram", "Lloyd", "Делоне", "ячейки"],
+    tags: ["Алгоритм"],
+  }
+  // Название и словоформы.
+  assert.equal(matchesApp(voronoi, { query: "вороной" }), true)
+  assert.equal(matchesApp(voronoi, { query: "ВОРОНОГО" }), true)
+  // Скрытые ключевые слова, которых нет ни в названии, ни в описании.
+  assert.equal(matchesApp(voronoi, { query: "Voronoi" }), true)
+  assert.equal(matchesApp(voronoi, { query: "voronoi lloyd" }), true)
+  assert.equal(matchesApp(voronoi, { query: "Делоне" }), true)
+  // Несколько слов ищутся вместе.
+  assert.equal(matchesApp(voronoi, { query: "вороной карта" }), false)
+  assert.equal(matchesApp(voronoi, { query: "Voronoi музыка" }), false)
+
+  const life = {
+    title: "Игра «Жизнь»",
+    description: "Самый популярный клеточный автомат, имитирующий простейшую жизнь.",
+    keywords: ["Конвей", "Конвея", "Conway", "Game of Life", "клеточный автомат", "мигалки"],
+    tags: ["Алгоритм"],
+  }
+  assert.equal(matchesApp(life, { query: "Конвей" }), true)
+  assert.equal(matchesApp(life, { query: "Конвея" }), true)
+  assert.equal(matchesApp(life, { query: "конвея" }), true)
+  assert.equal(matchesApp(life, { query: "Conway" }), true)
+  assert.equal(matchesApp(life, { query: "Game of Life" }), true)
+  assert.equal(matchesApp(life, { query: "мигалки" }), true)
+  assert.equal(matchesApp(life, { query: "жизнь" }), true)
+  assert.equal(matchesApp(life, { query: "Voronoi" }), false)
+  assert.equal(matchesApp(life, { query: "Конвей сюжет" }), false)
+
+  const narrative = {
+    title: "Генерация нарратива",
+    description: "Как с помощью простых узлов продумывать структуру сюжета.",
+    keywords: ["сюжет", "история", "граф истории", "узлы", "ветвление", "квест"],
+    tags: ["Нарративный дизайн", "Геймдизайн"],
+  }
+  assert.equal(matchesApp(narrative, { query: "сюжет" }), true)
+  assert.equal(matchesApp(narrative, { query: "сюжета" }), true)
+  assert.equal(matchesApp(narrative, { query: "история ветвление" }), true)
+  assert.equal(matchesApp(narrative, { query: "сюжет музыка" }), false)
+})
+
+test("единое поле: название, описание и ключевые слова складываются через И с тегами", () => {
   const assets = {
     title: "Генерация ассетов",
     description: "Изучи несколько различных способов автоматического создания материалов для игр с помощью алгоритмов и логики.",
+    keywords: ["спрайты", "бестиарий", "мобы", "грамматика", "L-system"],
     tags: ["Арт-дизайн", "Разработка"],
   }
-  assert.equal(matchesApp(assets, { description: "способы создания" }), true)
-  assert.equal(matchesApp(assets, { description: "музыка" }), false)
-  // Поиск по описанию не должен находить по названию, и наоборот.
-  assert.equal(matchesApp(assets, { title: "способы создания" }), false)
-  assert.equal(matchesApp(assets, { description: "генерация ассетов" }), false)
-  assert.equal(matchesApp(assets, { title: "генерация", description: "материалов" }), true)
-  assert.equal(matchesApp(assets, { title: "генерация", description: "музыка" }), false)
-})
+  assert.equal(matchesApp(assets, { query: "способы создания" }), true)
+  assert.equal(matchesApp(assets, { query: "генерация материалов" }), true)
+  assert.equal(matchesApp(assets, { query: "спрайты" }), true)
+  assert.equal(matchesApp(assets, { query: "бестиарий" }), true)
+  assert.equal(matchesApp(assets, { query: "музыка" }), false)
+  assert.equal(matchesApp(assets, { query: "спрайты", tags: ["Арт-дизайн"] }), true)
+  assert.equal(matchesApp(assets, { query: "спрайты", tags: ["Арт-дизайн", "Разработка"] }), true)
+  assert.equal(matchesApp(assets, { query: "спрайты", tags: ["Геймдизайн"] }), false)
 
-test("плашки: любая выбранная по отдельности и все вместе (AND)", () => {
   const narrative = {
     title: "Генерация нарратива",
+    keywords: ["сюжет", "история"],
     tags: ["Нарративный дизайн", "Геймдизайн"],
   }
-  const cards = { title: "Карточки геймдизайна", tags: ["Геймдизайн"] }
-  const algorithm = { title: "Diamond-Square", tags: ["Алгоритм"] }
-  assert.equal(matchesApp(narrative, { tags: ["Нарративный дизайн"] }), true)
+  assert.equal(matchesApp(narrative, { query: "сюжет", tags: ["Геймдизайн"] }), true)
+  assert.equal(matchesApp(narrative, { query: "сюжет", tags: ["Алгоритм"] }), false)
   assert.equal(matchesApp(narrative, { tags: ["Нарративный дизайн", "Геймдизайн"] }), true)
-  assert.equal(matchesApp(cards, { tags: ["Нарративный дизайн", "Геймдизайн"] }), false)
-  assert.equal(matchesApp(cards, { tags: ["Геймдизайн"] }), true)
-  assert.equal(matchesApp(algorithm, { tags: ["Геймдизайн"] }), false)
-  assert.equal(matchesApp(algorithm, { tags: ["Алгоритм"] }), true)
-  assert.equal(matchesApp(algorithm, { tags: [] }), true)
-  // Текст и плашки складываются через И.
-  assert.equal(matchesApp(narrative, { title: "нарратив", tags: ["Геймдизайн"] }), true)
-  assert.equal(matchesApp(narrative, { title: "карточки", tags: ["Геймдизайн"] }), false)
+  assert.equal(matchesApp(narrative, { tags: ["Нарративный дизайн", "Алгоритм"] }), false)
 })
 
-test("активность фильтров и сбор существующих плашек", () => {
+test("активность фильтров и сбор существующих тегов", () => {
   assert.equal(filtersAreActive({}), false)
-  assert.equal(filtersAreActive({ title: "   " }), false)
-  assert.equal(filtersAreActive({ description: "  " }), false)
-  assert.equal(filtersAreActive({ title: "ворон" }), true)
-  assert.equal(filtersAreActive({ description: "шум" }), true)
+  assert.equal(filtersAreActive({ query: "   " }), false)
+  assert.equal(filtersAreActive({ query: "ворон" }), true)
+  assert.equal(filtersAreActive({ query: "Voronoi" }), true)
   assert.equal(filtersAreActive({ tags: ["Алгоритм"] }), true)
   const records = [
     { tags: ["Алгоритм"] },
@@ -86,10 +129,13 @@ test("активность фильтров и сбор существующих
   assert.deepEqual(collectTagOptions([]), [])
 })
 
-test("страница приложений содержит локальный поиск и все карточки с исходными data-tag", () => {
+test("страница приложений: единое поле, все карточки с тегами и скрытыми ключевыми словами", () => {
   assert.match(appsHtml, /data-apps-filter\b/)
-  assert.match(appsHtml, /data-apps-filter-title/)
-  assert.match(appsHtml, /data-apps-filter-desc/)
+  assert.match(appsHtml, /data-apps-filter-query/)
+  assert.match(appsHtml, /id="apps-filter-query-input"[^>]*data-apps-filter-query/)
+  assert.match(appsHtml, /class="apps-filter-label">Название или описание<\/span>/)
+  assert.ok(!appsHtml.includes("data-apps-filter-title"))
+  assert.ok(!appsHtml.includes("data-apps-filter-desc"))
   assert.match(appsHtml, /data-apps-filter-tags/)
   assert.match(appsHtml, /data-apps-sections/)
   assert.match(appsHtml, /<script type="module" src="assets\/js\/apps-filter\.js"><\/script>/)
@@ -100,6 +146,20 @@ test("страница приложений содержит локальный 
   assert.ok(!appsHtml.includes("Локальный поиск по названию"))
   assert.ok(!appsHtml.includes("Несколько слов в поле ищутся вместе"))
   assert.equal((appsHtml.match(/<a class="card"/g) || []).length, 15)
+
+  // Скрытые ключевые слова есть у каждой карточки; в разметке они не выводятся текстом.
+  const cardOpenings = [...appsHtml.matchAll(/<a class="card"[^>]*?data-keywords="([^"]+)"/g)].map((match) => match[1])
+  assert.equal(cardOpenings.length, 15, "у каждой карточки должен быть data-keywords")
+  const keywordSets = cardOpenings.map(keywordList)
+  for (const keywords of keywordSets) {
+    assert.ok(keywords.length >= 5, "у карточки слишком мало ключевых слов")
+  }
+  const allKeywords = keywordSets.flat()
+  for (const expected of ["Voronoi", "Lloyd", "Конвей", "Конвея", "Conway", "Game of Life", "сюжет", "DAW", "память", "квиз", "антипаттерн", "колода", "скелет", "Web Audio"]) {
+    assert.ok(allKeywords.includes(expected), `нет ключевого слова: ${expected}`)
+  }
+  assert.ok(!/class="[^"]*keywords/.test(appsHtml), "ключевые слова не должны выводиться отдельным блоком")
+
   const tags = [...appsHtml.matchAll(/<span class="tag[^"]*" data-tag="([^"]+)"/g)].map((match) => match[1])
   assert.equal(tags.length, 18)
   assert.deepEqual([...new Set(tags)], [
@@ -122,6 +182,12 @@ test("страница приложений содержит локальный 
   ]) {
     assert.ok(appsHtml.includes(text), `нет описания: ${text}`)
   }
+})
+
+test("правило для будущих приложений описано в README", () => {
+  assert.match(readme, /data-keywords/)
+  assert.match(readme, /[Кк]лючевые слова/)
+  assert.match(readme, /новых приложений|добавлении приложения|добавить приложение/i)
 })
 
 test("initAppsFilter безопасно выходит без DOM-разметки", () => {

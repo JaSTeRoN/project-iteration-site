@@ -18,12 +18,17 @@ export function searchTokens(value) {
 }
 
 /**
- * Лёгкое «стеммирование» для русских словоформ: у слова длиннее трёх букв
- * отбрасываем окончание из двух букв. Это позволяет находить «музыка» →
- * «музыку», «Вороной» → «Вороного», «способы» → «способов».
+ * Лёгкое «стеммирование» для русских словоформ: у слова длиннее пяти букв
+ * отбрасываем окончание из двух букв (оставляя минимум 5 букв), у пятибуквенного —
+ * одну. Это позволяет
+ * находить «музыка» → «музыку», «Вороной» → «Вороного», «способы» → «способов»
+ * и не путать, например, «колода» с «колонией». Латинские слова и короткие
+ * токены ищутся как есть — так «Lloyd» не совпадает с «follow-through».
  */
 export function tokenStem(token) {
-  return token.length > 3 ? token.slice(0, Math.max(3, token.length - 2)) : token
+  if (!/[а-я]/.test(token) || token.length <= 4) return token
+  if (token.length === 5) return token.slice(0, 4)
+  return token.slice(0, Math.max(5, token.length - 2))
 }
 
 export function matchesToken(text, token) {
@@ -37,13 +42,26 @@ export function matchesSearchText(text, query) {
   return tokens.every((token) => matchesToken(normalizedText, token))
 }
 
+/** Скрытые ключевые слова: массив или строка через запятую/точку с запятой. */
+export function keywordList(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean)
+  }
+  return String(value ?? "")
+    .split(/[,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
 export function matchesApp(record, filters = {}) {
-  const title = normalizeSearchText(record?.title)
-  const description = normalizeSearchText(record?.description)
-  const titleTokens = searchTokens(filters.title)
-  const descriptionTokens = searchTokens(filters.description)
-  if (!titleTokens.every((token) => matchesToken(title, token))) return false
-  if (!descriptionTokens.every((token) => matchesToken(description, token))) return false
+  const searchable = [
+    record?.title,
+    record?.description,
+    ...keywordList(record?.keywords),
+  ]
+    .filter(Boolean)
+    .join(" ")
+  if (!matchesSearchText(searchable, filters.query)) return false
   const selectedTags = (filters.tags || []).map((tag) => String(tag).trim()).filter(Boolean)
   if (selectedTags.length) {
     const recordTags = new Set((record?.tags || []).map((tag) => String(tag).trim()))
@@ -66,11 +84,7 @@ export function collectTagOptions(records) {
 }
 
 export function filtersAreActive(filters = {}) {
-  return (
-    searchTokens(filters.title).length > 0 ||
-    searchTokens(filters.description).length > 0 ||
-    (filters.tags || []).length > 0
-  )
+  return searchTokens(filters.query).length > 0 || (filters.tags || []).length > 0
 }
 
 export function initAppsFilter(doc = document) {
@@ -79,8 +93,7 @@ export function initAppsFilter(doc = document) {
   const host = doc.querySelector("[data-apps-sections]")
   if (!root || !host) return null
 
-  const titleInput = root.querySelector("[data-apps-filter-title]")
-  const descriptionInput = root.querySelector("[data-apps-filter-desc]")
+  const queryInput = root.querySelector("[data-apps-filter-query]")
   const chipsHost = root.querySelector("[data-apps-filter-tags]")
   const status = root.querySelector("[data-apps-filter-status]")
   const headReset = root.querySelector('[data-apps-filter-reset="head"]')
@@ -95,11 +108,13 @@ export function initAppsFilter(doc = document) {
   const records = cards.map((card) => {
     const title = card.querySelector("h2")?.textContent?.trim() || ""
     const description = card.querySelector("p:not(.gate-note)")?.textContent?.trim() || ""
+    const keywords = keywordList(card.dataset.keywords || "")
     const tags = [...card.querySelectorAll(".tag")].map((tag) => tag.dataset.tag || tag.textContent.trim())
     return {
       card,
       title,
       description,
+      keywords,
       tags,
       section: card.closest(".apps-section"),
       theme: card.closest(".apps-theme"),
@@ -153,8 +168,7 @@ export function initAppsFilter(doc = document) {
 
   function update() {
     const filters = {
-      title: titleInput.value,
-      description: descriptionInput.value,
+      query: queryInput.value,
       tags: [...selectedTags],
     }
     const active = filtersAreActive(filters)
@@ -226,27 +240,23 @@ export function initAppsFilter(doc = document) {
   }
 
   function reset() {
-    titleInput.value = ""
-    descriptionInput.value = ""
+    queryInput.value = ""
     selectedTags.clear()
     for (const chip of chipByTag.values()) chip.setAttribute("aria-pressed", "false")
     update()
-    if (expanded) titleInput.focus()
+    if (expanded) queryInput.focus()
     else toggle?.focus()
   }
 
   toggle?.addEventListener("click", () => setExpanded(!expanded))
-  titleInput.addEventListener("input", update)
-  descriptionInput.addEventListener("input", update)
-  for (const input of [titleInput, descriptionInput]) {
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && input.value) {
-        event.preventDefault()
-        input.value = ""
-        update()
-      }
-    })
-  }
+  queryInput.addEventListener("input", update)
+  queryInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && queryInput.value) {
+      event.preventDefault()
+      queryInput.value = ""
+      update()
+    }
+  })
   headReset?.addEventListener("click", reset)
   emptyReset?.addEventListener("click", reset)
 
