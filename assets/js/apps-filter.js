@@ -84,6 +84,8 @@ export function initAppsFilter(doc = document) {
   const chipsHost = root.querySelector("[data-apps-filter-tags]")
   const status = root.querySelector("[data-apps-filter-status]")
   const headReset = root.querySelector('[data-apps-filter-reset="head"]')
+  const toggle = root.querySelector("[data-apps-filter-toggle]")
+  const body = root.querySelector("[data-apps-filter-body]")
   const empty = doc.querySelector("[data-apps-filter-empty]")
   const emptyReset = empty?.querySelector("[data-apps-filter-reset]")
 
@@ -116,6 +118,7 @@ export function initAppsFilter(doc = document) {
 
   const selectedTags = new Set()
   let filtering = false
+  let expanded = false
   let savedOpen = new Map()
 
   const chipByTag = new Map()
@@ -209,9 +212,17 @@ export function initAppsFilter(doc = document) {
       else if (visible === 0) status.textContent = "Ничего не найдено."
       else status.textContent = `Найдено: ${visible} из ${total}.`
     }
-    if (headReset) headReset.hidden = !active
+    if (headReset) headReset.hidden = !active || !expanded
     if (empty) empty.hidden = !(active && visible === 0)
     root.dataset.filtering = String(active)
+  }
+
+  function setExpanded(next) {
+    expanded = Boolean(next)
+    toggle?.setAttribute("aria-expanded", String(expanded))
+    if (body) body.hidden = !expanded
+    root.dataset.expanded = String(expanded)
+    update()
   }
 
   function reset() {
@@ -220,9 +231,11 @@ export function initAppsFilter(doc = document) {
     selectedTags.clear()
     for (const chip of chipByTag.values()) chip.setAttribute("aria-pressed", "false")
     update()
-    titleInput.focus()
+    if (expanded) titleInput.focus()
+    else toggle?.focus()
   }
 
+  toggle?.addEventListener("click", () => setExpanded(!expanded))
   titleInput.addEventListener("input", update)
   descriptionInput.addEventListener("input", update)
   for (const input of [titleInput, descriptionInput]) {
@@ -237,8 +250,8 @@ export function initAppsFilter(doc = document) {
   headReset?.addEventListener("click", reset)
   emptyReset?.addEventListener("click", reset)
 
-  update()
-  return { update, reset, records, tagOptions }
+  setExpanded(false)
+  return { update, reset, setExpanded, records, tagOptions }
 }
 
 if (typeof document !== "undefined") {

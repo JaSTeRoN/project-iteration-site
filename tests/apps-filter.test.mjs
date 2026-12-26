@@ -94,6 +94,8 @@ test("страница приложений содержит локальный 
   assert.match(appsHtml, /data-apps-sections/)
   assert.match(appsHtml, /<script type="module" src="assets\/js\/apps-filter\.js"><\/script>/)
   assert.match(appsHtml, /apps-filter-icon[\s\S]*?<svg[\s\S]*?<circle/)
+  assert.match(appsHtml, /data-apps-filter-toggle[^>]*aria-expanded="false"[^>]*aria-controls="apps-filter-body"/)
+  assert.match(appsHtml, /id="apps-filter-body"[^>]*data-apps-filter-body[^>]*hidden/)
   assert.match(appsHtml, /id="apps-filter-tags-label">Теги <em>/)
   assert.ok(!appsHtml.includes("Локальный поиск по названию"))
   assert.ok(!appsHtml.includes("Несколько слов в поле ищутся вместе"))

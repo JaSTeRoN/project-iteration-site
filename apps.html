@@ -41,29 +41,34 @@
     <section class="apps-filter" aria-labelledby="apps-filter-title" data-apps-filter>
       <div class="apps-filter-head">
         <h2 class="apps-filter-title" id="apps-filter-title">
-          <span class="apps-filter-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="M15.8 15.8 21 21"></path></svg>
-          </span>
-          Найти приложение
+          <button class="apps-filter-toggle" type="button" data-apps-filter-toggle aria-expanded="false" aria-controls="apps-filter-body">
+            <span class="apps-filter-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="M15.8 15.8 21 21"></path></svg>
+            </span>
+            <span class="apps-filter-toggle-label">Найти приложение</span>
+            <span class="apps-filter-chevron" aria-hidden="true"></span>
+          </button>
         </h2>
         <button class="apps-filter-reset" type="button" data-apps-filter-reset="head" hidden>Сбросить фильтры</button>
       </div>
-      <div class="apps-filter-row">
-        <label class="apps-filter-field" for="apps-filter-title-input">
-          <span class="apps-filter-label">Название</span>
-          <input class="apps-filter-input" id="apps-filter-title-input" type="search" data-apps-filter-title autocomplete="off" spellcheck="false" placeholder="Например, Вороного">
-        </label>
-        <label class="apps-filter-field" for="apps-filter-desc-input">
-          <span class="apps-filter-label">Текст описания</span>
-          <input class="apps-filter-input" id="apps-filter-desc-input" type="search" data-apps-filter-desc autocomplete="off" spellcheck="false" placeholder="Например, способы создания">
-        </label>
-        <div class="apps-filter-field apps-filter-field-tags">
-          <span class="apps-filter-label" id="apps-filter-tags-label">Теги <em>можно выбрать несколько</em></span>
-          <div class="apps-filter-chips" role="group" aria-labelledby="apps-filter-tags-label" data-apps-filter-tags></div>
+      <div class="apps-filter-body" id="apps-filter-body" data-apps-filter-body hidden>
+        <div class="apps-filter-row">
+          <label class="apps-filter-field" for="apps-filter-title-input">
+            <span class="apps-filter-label">Название</span>
+            <input class="apps-filter-input" id="apps-filter-title-input" type="search" data-apps-filter-title autocomplete="off" spellcheck="false" placeholder="Например, Вороного">
+          </label>
+          <label class="apps-filter-field" for="apps-filter-desc-input">
+            <span class="apps-filter-label">Текст описания</span>
+            <input class="apps-filter-input" id="apps-filter-desc-input" type="search" data-apps-filter-desc autocomplete="off" spellcheck="false" placeholder="Например, способы создания">
+          </label>
+          <div class="apps-filter-field apps-filter-field-tags">
+            <span class="apps-filter-label" id="apps-filter-tags-label">Теги <em>можно выбрать несколько</em></span>
+            <div class="apps-filter-chips" role="group" aria-labelledby="apps-filter-tags-label" data-apps-filter-tags></div>
+          </div>
         </div>
-      </div>
-      <div class="apps-filter-foot">
-        <p class="apps-filter-status" role="status" aria-live="polite" data-apps-filter-status>Показаны все приложения.</p>
+        <div class="apps-filter-foot">
+          <p class="apps-filter-status" role="status" aria-live="polite" data-apps-filter-status>Показаны все приложения.</p>
+        </div>
       </div>
     </section>
     <div class="apps-empty" data-apps-filter-empty hidden>

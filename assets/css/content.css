@@ -545,19 +545,41 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  margin-bottom: 10px;
 }
 
 .apps-filter-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
   color: #102f4f;
   font-family: Literata, Georgia, serif;
   font-size: 1.08rem;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.apps-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.apps-filter-toggle:hover .apps-filter-toggle-label {
+  color: #1d5fae;
+}
+
+.apps-filter-toggle:focus-visible {
+  outline: 3px solid #8fb7dd;
+  outline-offset: 4px;
 }
 
 .apps-filter-icon {
@@ -572,6 +594,27 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.apps-filter-chevron {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 3px 4px 2px;
+  border-right: 2px solid #2f6a9d;
+  border-bottom: 2px solid #2f6a9d;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease, margin 0.2s ease;
+}
+
+.apps-filter-toggle[aria-expanded="true"] .apps-filter-chevron {
+  margin-top: 4px;
+  margin-bottom: 0;
+  transform: rotate(225deg);
+}
+
+.apps-filter-body {
+  margin-top: 10px;
 }
 
 .apps-filter-reset {
