@@ -31,7 +31,7 @@ import {
   uniquePlayerName,
 } from "../assets/js/svoyak/core.js"
 
-test("колода Свояка: 4 темы по 5 вопросов с четырьмя вариантами и пояснениями", () => {
+test("колода новогодней викторины: 4 темы по 5 вопросов с четырьмя вариантами и пояснениями", () => {
   assert.equal(CATEGORIES.length, 4)
   assert.deepEqual(CATEGORIES.map((category) => category.id), ["newyear", "games", "algorithms", "lectures"])
   assert.equal(QUESTIONS.length, 20)

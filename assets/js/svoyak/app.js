@@ -866,7 +866,7 @@ function entryConnecting(text = "Подключаемся…") {
 function entryErrorCard(message, { retry = true } = {}) {
   return `<section class="sv-entry sv-entry-single">
     <div class="sv-entry-card sv-entry-card-narrow">
-      <p class="sv-eyebrow">Свояк</p>
+      <p class="sv-eyebrow">Новогодняя викторина</p>
       <h2>Не получилось подключиться</h2>
       <p class="sv-entry-desc">${esc(message)}</p>
       ${retry ? `<button class="sv-btn sv-btn-gold sv-btn-wide" type="button" data-sv-action="retry">Попробовать снова</button>` : ""}
@@ -949,7 +949,7 @@ function renderLanding() {
   dom.root.innerHTML = `<section class="sv-entry">
     <div class="sv-entry-head">
       <span class="sv-sticker">🎄 Новый год · Викторина</span>
-      <h2>Сыграем в «Свояка»?</h2>
+  <h2>Сыграем в «Новогоднюю викторину»?</h2>
       <p>Ведущий создаёт комнату, игроки входят по ссылке и вводят имена. Ведущий тоже играет — его ход первый. Вопросы выбирают по очереди, а когда закрыты все 20, считаем очки и называем победителей.</p>
     </div>
     <div class="sv-entry-grid">
