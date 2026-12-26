@@ -39,7 +39,7 @@
       </div>
     </div>
     <div class="apps-sections">
-      <details class="apps-section" open>
+      <details class="apps-section apps-section-theory" open>
         <summary class="apps-section-summary">
           <span class="apps-section-copy">
             <span class="apps-section-title">Теория</span>
@@ -59,14 +59,14 @@
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №1">
                 <a class="card" data-gate="wang.html" href="wang.html">
-                  <span class="tag ready">Тема №1</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Плитки Вана (Wang Tiles)</h2>
                   <p>Простой ассоциативный алгоритм для построения структуры уровня.</p>
                   <p class="gate-note" hidden></p>
                   <img src="assets/brand/voxel/wang_tiles.webp" alt="">
                 </a>
                 <a class="card" data-gate="rogue.html" href="rogue.html">
-                  <span class="tag ready">Тема №1</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Генерация подземелий в Rogue</h2>
                   <p>Изучи, как генерируются уровни в оригинальной Rogue 1980 года, и пройдись по готовому уровню!</p>
                   <p class="gate-note" hidden></p>
@@ -86,27 +86,27 @@
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №2">
                 <a class="card" href="voronoi.html">
-                  <span class="tag ready theme-2">Тема №2</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Диаграмма Вороного</h2>
                   <p>Построй диаграмму Вороного по шагам, сгладь её релаксацией Ллойда и попробуй песочницу.</p>
                   <img src="assets/brand/voxel/voronoi_card.webp" alt="">
                 </a>
                 <a class="card" href="perlin.html">
-                  <span class="tag ready theme-2">Тема №2</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Шум Перлина</h2>
                   <p>Разберись, как из случайных градиентов получается плавный шум, и собери собственный ландшафт.</p>
                   <img src="assets/brand/voxel/terrain_editor.webp" alt="">
                 </a>
                 <a class="card" href="diamond-square.html">
-                  <span class="tag ready theme-2">Тема №2</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Diamond-Square</h2>
                   <p>Сгенерируй рельеф из четырёх углов: diamond- и square-шаги, карта высот и песочница.</p>
                   <img src="assets/brand/voxel/crystal_and_gold.webp" alt="">
                 </a>
                 <a class="card" href="life.html">
-                  <span class="tag ready theme-2">Тема №2</span>
+                  <span class="tag tag-algorithm">Алгоритм</span>
                   <h2>Игра «Жизнь»</h2>
-                  <p>Клеточный автомат Конвея: четыре правила, мигалки, планеры и песочница с колониями.</p>
+                  <p>Самый популярный клеточный автомат, имитирующий простейшую жизнь.</p>
                   <img src="assets/brand/voxel/life_portrait.webp" alt="">
                 </a>
               </section>
@@ -123,27 +123,36 @@
             <div class="apps-theme-body">
               <section class="app-grid apps-grid" aria-label="Тема №3">
                 <a class="card" href="bestiary.html">
-                  <span class="tag ready theme-3">Тема №3</span>
+                  <span class="card-tags">
+                    <span class="tag tag-art">Арт-дизайн</span>
+                    <span class="tag tag-dev">Разработка</span>
+                  </span>
                   <h2>Генерация ассетов</h2>
-                  <p>Пять способов собрать моба: части, параметры, грамматика, шум и эволюция.</p>
+                  <p>Изучи несколько различных способов автоматического создания материалов для игр с помощью алгоритмов и логики.</p>
                   <img src="assets/brand/voxel/control_panel.webp" alt="">
                 </a>
                 <a class="card" href="animation.html">
-                  <span class="tag ready theme-3">Тема №3</span>
+                  <span class="card-tags">
+                    <span class="tag tag-art">Арт-дизайн</span>
+                    <span class="tag tag-dev">Разработка</span>
+                  </span>
                   <h2>Процедурная анимация</h2>
-                  <p>Оживим маскота: скелет, пивоты, процедурная походка и вторичные движения.</p>
+                  <p>Давай оживим Вокселя, добавив ему скелетную анимацию и вторичные движения.</p>
                   <img src="assets/brand/voxel/dash_smoke.webp" alt="">
                 </a>
                 <a class="card" href="narrative.html">
-                  <span class="tag ready theme-3">Тема №3</span>
+                  <span class="card-tags">
+                    <span class="tag tag-narrative">Нарративный дизайн</span>
+                    <span class="tag tag-game">Геймдизайн</span>
+                  </span>
                   <h2>Генерация нарратива</h2>
-                  <p>Граф истории, текст и журнал правил: жанр, тон, персонажи и закрепление узлов.</p>
+                  <p>Как с помощью простых узлов продумывать структуру сюжета.</p>
                   <img src="assets/brand/voxel/candlelight_reading.webp" alt="">
                 </a>
                 <a class="card" href="soundtrack.html">
-                  <span class="tag ready theme-3">Тема №3</span>
+                  <span class="tag tag-sound">Саунд-дизайн</span>
                   <h2>Процедурный и адаптивный саундтрек</h2>
-                  <p>Лад, слои, вероятности и сцены: музыка, которая собирается и подстраивается.</p>
+                  <p>Создадим музыку, которая генерируется автоматически и подстраивается под происходящее на уровне!</p>
                   <img src="assets/brand/voxel/headphones_music.webp" alt="">
                 </a>
               </section>
@@ -164,21 +173,21 @@
         <div class="apps-section-body">
           <section class="app-grid apps-grid" aria-label="Практика">
             <a class="card" href="daw.html">
-              <span class="tag ready">Практика</span>
+              <span class="tag tag-sound">Саунд-дизайн</span>
               <h2>Генеративная студия</h2>
               <p>Представь себя композитором и генерируй саундтрек с помощью процедурных алгоритмов.</p>
               <img src="assets/brand/voxel/lute_player.webp" alt="">
             </a>
             <a class="card" href="game-practice.html">
-              <span class="tag ready">Практика</span>
+              <span class="tag tag-game">Геймдизайн</span>
               <h2>«Плохо» - «Хорошо» в геймдизайне</h2>
               <p>Изучи примеры хороших и плохих решений в базовом геймдизайне.</p>
               <img src="assets/brand/voxel/server_admin.webp" alt="">
             </a>
             <a class="card" href="game-cards.html">
-              <span class="tag ready">Практика</span>
+              <span class="tag tag-game">Геймдизайн</span>
               <h2>Карточки геймдизайна</h2>
-              <p>Случайные карточки для практик «Переделай игру» и «Короткий концепт»: получите набор и при желании замените карточки.</p>
+              <p>Как из ограничений, темы и жанра игры определить базовые чувства игрока.</p>
               <img src="assets/brand/voxel/team_group.webp" alt="">
             </a>
           </section>
@@ -197,13 +206,13 @@
         <div class="apps-section-body">
           <section class="app-grid apps-grid" aria-label="Прочие">
             <a class="card" href="newyear-quiz.html">
-              <span class="tag ready">Прочие</span>
+              <span class="tag tag-quiz">Викторина</span>
               <h2>Новогодняя викторина</h2>
               <p>«Своя игра» по процедурным алгоритмам и играм с новогодним настроением!</p>
               <img src="assets/brand/voxel/jester.webp" alt="">
             </a>
             <a class="card" href="snowflake.html">
-              <span class="tag ready">Прочие</span>
+              <span class="tag tag-play">Играем вместе</span>
               <h2>Снежинка</h2>
               <p>Собери свою снежинку, запомни чужие - и угадывай их!</p>
               <img src="assets/brand/voxel/jumping_cheer.webp" alt="">

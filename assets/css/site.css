@@ -434,6 +434,7 @@ h1, h2, .page-title {
 }
 
 .site-footer {
+  position: relative;
   background: var(--blue-deep);
   color: white;
   padding: 9px 16px;
@@ -441,11 +442,27 @@ h1, h2, .page-title {
 }
 
 .site-footer p {
-  max-width: 980px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 160px;
   font-size: 0.84rem;
   line-height: 1.35;
   text-align: center;
+}
+
+@media (max-width: 860px) {
+  .site-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .site-footer p {
+    padding: 0;
+  }
 }
 
 .admin-dot {

@@ -61,8 +61,13 @@ html.season-winter .panel-card {
 }
 
 .season-toggle {
-  display: block;
-  margin: 8px auto 0;
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
   padding: 5px 11px;
   border: 1px solid rgba(255, 255, 255, 0.32);
   border-radius: 999px;
@@ -71,7 +76,10 @@ html.season-winter .panel-card {
   font: inherit;
   font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
+  transform: translateY(-50%);
 }
 
 .season-toggle:hover {
@@ -94,6 +102,14 @@ html.season-winter .panel-card {
     top: -18px;
     right: -5px;
     width: 34px;
+  }
+}
+
+@media (max-width: 860px) {
+  .season-toggle {
+    position: static;
+    margin: 0;
+    transform: none;
   }
 }
 

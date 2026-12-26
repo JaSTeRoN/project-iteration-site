@@ -88,6 +88,69 @@
     rgba(255, 250, 240, 0.97);
 }
 
+.apps-section-theory {
+  border-color: rgba(76, 134, 191, 0.34);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(176, 216, 251, 0.52), transparent 44%),
+    linear-gradient(155deg, #eff8ff 0%, #e2f1fd 100%);
+}
+
+.apps-section-theory .apps-section-count {
+  background: #d9eafb;
+  color: #185893;
+}
+
+.apps-section-theory .apps-chevron {
+  border-color: #2c6da9;
+}
+
+.apps-section-theory .apps-section-summary:hover {
+  background: rgba(213, 234, 251, 0.7);
+}
+
+.apps-section-theory .apps-theme {
+  border-color: rgba(71, 128, 184, 0.17);
+  background: rgba(248, 252, 255, 0.86);
+}
+
+.apps-section-theory .apps-theme-summary {
+  background: rgba(217, 236, 252, 0.82);
+}
+
+.apps-section-theory .apps-theme-summary:hover {
+  background: rgba(205, 230, 251, 0.95);
+}
+
+.apps-section-practice {
+  border-color: rgba(67, 148, 104, 0.36);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(174, 231, 196, 0.52), transparent 44%),
+    linear-gradient(155deg, #f0fcf4 0%, #e1f5e9 100%);
+}
+
+.apps-section-practice .apps-section-count {
+  background: #d8f1e0;
+  color: #1b6a43;
+}
+
+.apps-section-practice .apps-chevron {
+  border-color: #2f8d5c;
+}
+
+.apps-section-practice .apps-section-summary:hover {
+  background: rgba(217, 243, 227, 0.72);
+}
+
+.apps-section-practice .card,
+.apps-section-theory .card {
+  border: 1px solid rgba(46, 92, 126, 0.1);
+}
+
+.apps-section-practice .card {
+  background: rgba(250, 255, 252, 0.96);
+  border-color: rgba(69, 146, 103, 0.14);
+}
+
 .apps-section-other .apps-section-count {
   background: #ffedcc;
   color: #805009;
@@ -95,6 +158,65 @@
 
 .apps-section-other .apps-chevron {
   border-color: #b77b16;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 6px;
+}
+
+.card-tags .tag {
+  align-self: auto;
+}
+
+.tag.tag-algorithm {
+  border: 1px solid #c5dcf3;
+  background: #e3effb;
+  color: #15518c;
+}
+
+.tag.tag-art {
+  border: 1px solid #f5ccda;
+  background: #fde9ef;
+  color: #953256;
+}
+
+.tag.tag-dev {
+  border: 1px solid #c8dcf7;
+  background: #e6f0ff;
+  color: #1b58a0;
+}
+
+.tag.tag-narrative {
+  border: 1px solid #f0d2a8;
+  background: #fff0d9;
+  color: #8a4c04;
+}
+
+.tag.tag-game {
+  border: 1px solid #c6ead4;
+  background: #e5f6ec;
+  color: #146b3a;
+}
+
+.tag.tag-sound {
+  border: 1px solid #d8c4f5;
+  background: #efe5ff;
+  color: #593394;
+}
+
+.tag.tag-quiz {
+  border: 1px solid #f0d2a8;
+  background: #ffe9c2;
+  color: #7a4d0b;
+}
+
+.tag.tag-play {
+  border: 1px solid #c6ddf7;
+  background: #e6f1ff;
+  color: #1c5b9e;
 }
 
 .apps-section-summary,
