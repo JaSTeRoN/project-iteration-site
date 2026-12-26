@@ -16,6 +16,11 @@
   padding-bottom: 28px;
 }
 
+/* Длинный заголовок приложения начинается ниже маскота, а не под ним. */
+.game-practice-page .page-lead.with-mascot {
+  padding-top: 88px;
+}
+
 .gp-eyebrow {
   margin: 0 0 5px;
   color: var(--gp-blue);
@@ -664,47 +669,6 @@ kbd {
   color: #142d48;
 }
 
-.gp-question,
-.gp-conclusion {
-  margin: 0;
-  padding: 10px 12px;
-  border-left: 4px solid #e0a33a;
-  border-radius: 0 12px 12px 0;
-  background: #fff8eb;
-  color: #493b25;
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.gp-question span,
-.gp-conclusion span {
-  display: block;
-  margin-bottom: 3px;
-  color: #93681e;
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.gp-conclusion {
-  border-left-color: #2b9a63;
-  background: #ecf9f2;
-  color: #214a37;
-}
-
-.gp-conclusion span {
-  color: #24784d;
-}
-
-.gp-note {
-  margin: 0;
-  padding: 0 3px;
-  color: #59718a;
-  font-size: 0.75rem;
-  line-height: 1.42;
-}
-
 .gp-puzzle-brief {
   padding: 8px;
   border: 1px solid #e6b8c3;
@@ -948,9 +912,7 @@ kbd {
     align-items: start;
   }
 
-  .gp-side-block,
-  .gp-side .gp-question,
-  .gp-side .gp-conclusion {
+  .gp-side-block {
     grid-column: 1 / -1;
   }
 
@@ -960,6 +922,10 @@ kbd {
 }
 
 @media (max-width: 680px) {
+  .game-practice-page .page-lead.with-mascot {
+    padding-top: 70px;
+  }
+
   .gp-page {
     padding-bottom: 18px;
   }

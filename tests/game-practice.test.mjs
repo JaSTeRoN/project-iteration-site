@@ -18,14 +18,16 @@ import {
   runnerTelegraph,
 } from "../assets/js/game-practice/core.js"
 
-test("практика содержит четыре пары с вопросами и выводами", () => {
+test("практика содержит четыре пары", () => {
   assert.deepEqual(
     PAIRS.map((pair) => pair.id),
     ["platformer", "runner", "puzzle", "hud"],
   )
   for (const pair of PAIRS) {
-    assert.ok(pair.question.length > 10)
-    assert.ok(pair.conclusion.length > 10)
+    assert.ok(pair.title.length > 2)
+    assert.ok(pair.axis.length > 2)
+    assert.equal(pair.question, undefined)
+    assert.equal(pair.conclusion, undefined)
   }
 })
 
