@@ -1369,7 +1369,7 @@ function buildFinal(state, { spectator = false } = {}) {
   if (isHost) {
     controls = `<div class="sv-actions">
       <button class="sv-btn sv-btn-gold" type="button" data-sv-action="restart">Сыграть ещё</button>
-      <a class="sv-btn sv-btn-dark" href="svoyak.html">Новая комната</a>
+      <a class="sv-btn sv-btn-dark" href="newyear-quiz.html">Новая комната</a>
     </div>`
   } else {
     controls = `<p class="sv-wait-note">${spectator ? "Игра уже завершена. Попросите ведущего начать новую игру." : "Ждём решения ведущего: он может запустить ещё один раунд с теми же игроками."}</p>`
