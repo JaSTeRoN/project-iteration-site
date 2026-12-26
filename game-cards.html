@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#07111c">
+  <title>Карточки геймдизайна — Итерация-8</title>
+  <meta name="description" content="Онлайн-колода для практик «Переделай игру» и «Короткий концепт»: случайные карточки, смена карточек и общая комната класса.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/game-cards.css">
+</head>
+<body class="crystal game-cards-page">
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="assets/brand/logo.webp" alt="Итерация-8"><span class="brand-home">| Главная</span></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Открыть разделы">
+      <span class="nav-toggle-title">Приложения</span>
+      <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Разделы">
+      <a href="schedule.html">Расписание</a>
+      <a href="projects.html">Проекты и команды</a>
+      <a href="materials.html">Материалы</a>
+      <a href="apps.html" aria-current="page">Приложения</a>
+      <a href="about.html">О курсе</a>
+    </nav>
+  </header>
+
+  <main class="wrap gc-page">
+    <div class="page-lead with-mascot">
+      <img class="lead-mascot" src="assets/brand/voxel/team_group.webp" alt="" aria-hidden="true">
+      <div>
+        <h1>Карточки геймдизайна</h1>
+        <p>Онлайн-колода для практик «Переделай игру» и «Короткий концепт»: получите случайные карточки и замените их, если захочется.</p>
+      </div>
+    </div>
+
+    <section class="gc-roombar" aria-label="Онлайн-комната">
+      <div class="gc-room-main">
+        <div class="gc-room-info">
+          <span class="gc-room-dot" data-room-dot aria-hidden="true"></span>
+          <span class="gc-room-label">Комната</span>
+          <code class="gc-room-code" data-room-code>…</code>
+          <span class="gc-room-status" data-room-status role="status" aria-live="polite">Подключаемся…</span>
+        </div>
+        <div class="gc-room-actions">
+          <button type="button" class="gc-btn gc-btn-room" data-copy-link>Пригласить</button>
+          <button type="button" class="gc-btn gc-btn-room gc-btn-ghost" data-new-room>Новая комната</button>
+        </div>
+      </div>
+      <p class="gc-room-note">Откройте одну ссылку всем классом — участники попадут в общую комнату. Карточки практики не повторяются у первых восьми участников; жанр, ограничение и тема тоже подбираются без повторов, пока это возможно. Для нового занятия создайте новую комнату.</p>
+    </section>
+
+    <div class="gc-tabs" role="tablist" aria-label="Карточки для практик">
+      <button type="button" role="tab" id="gc-tab-practice" aria-controls="gc-panel-practice" aria-selected="true" data-tab="practice">
+        <span class="gc-tab-dot gc-dot-orange" aria-hidden="true"></span>
+        <span class="gc-tab-copy"><strong>Переделай игру</strong><em>одна карточка · слайды 1–2</em></span>
+      </button>
+      <button type="button" role="tab" id="gc-tab-concept" aria-controls="gc-panel-concept" aria-selected="false" tabindex="-1" data-tab="concept">
+        <span class="gc-tab-dot gc-dot-multi" aria-hidden="true"></span>
+        <span class="gc-tab-copy"><strong>Короткий концепт</strong><em>жанр + ограничение + тема · слайды 3–5</em></span>
+      </button>
+      <button type="button" role="tab" id="gc-tab-sheet" aria-controls="gc-panel-sheet" aria-selected="false" tabindex="-1" data-tab="sheet">
+        <span class="gc-tab-dot gc-dot-green" aria-hidden="true"></span>
+        <span class="gc-tab-copy"><strong>Лист концепта</strong><em>заполнить и распечатать</em></span>
+      </button>
+    </div>
+
+    <section class="gc-panel" id="gc-panel-practice" role="tabpanel" aria-labelledby="gc-tab-practice" data-panel="practice">
+      <div class="gc-panel-head">
+        <div>
+          <p class="gc-eyebrow">Практика «Переделай игру»</p>
+          <h2>Вытяните карточку и сломайте игру одним ограничением</h2>
+        </div>
+        <p class="gc-panel-lead">В каждой карточке — три ограничения. Выберите одно, переделайте игру и обсудите, что изменилось в чувствах игрока.</p>
+      </div>
+      <div class="gc-practice-stage">
+        <div class="gc-slot gc-slot-practice" data-slot="practice">
+          <div class="gc-wait"><span class="gc-spinner" aria-hidden="true"></span><span>Получаем карточки…</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="gc-panel" id="gc-panel-concept" role="tabpanel" aria-labelledby="gc-tab-concept" data-panel="concept" hidden>
+      <div class="gc-panel-head">
+        <div>
+          <p class="gc-eyebrow">Практика «Короткий концепт»</p>
+          <h2>Три случайные карточки — одна идея</h2>
+        </div>
+        <p class="gc-panel-lead">Сложите жанр, ограничение и тему в короткий концепт. Если карточка не нравится — замените её; у других участников по возможности останутся свои.</p>
+      </div>
+      <div class="gc-triplet" data-triplet>
+        <div class="gc-mini-slot" data-slot="genre">
+          <div class="gc-wait"><span class="gc-spinner" aria-hidden="true"></span><span>Получаем карточки…</span></div>
+        </div>
+        <div class="gc-mini-slot" data-slot="limitation">
+          <div class="gc-wait"><span class="gc-spinner" aria-hidden="true"></span><span>Получаем карточки…</span></div>
+        </div>
+        <div class="gc-mini-slot" data-slot="theme">
+          <div class="gc-wait"><span class="gc-spinner" aria-hidden="true"></span><span>Получаем карточки…</span></div>
+        </div>
+      </div>
+      <div class="gc-concept-cta">
+        <p>Карточки автоматически подставляются в лист концепта.</p>
+        <button type="button" class="gc-btn gc-btn-primary" data-goto-sheet>Заполнить лист концепта →</button>
+      </div>
+    </section>
+
+    <section class="gc-panel" id="gc-panel-sheet" role="tabpanel" aria-labelledby="gc-tab-sheet" data-panel="sheet" hidden>
+      <div class="gc-panel-head">
+        <div>
+          <p class="gc-eyebrow">Практика «Короткий концепт»</p>
+          <h2>Лист концепта</h2>
+        </div>
+        <p class="gc-panel-lead">Одна идея, один лист. Поля сохраняются в вашем браузере; можно распечатать.</p>
+      </div>
+
+      <article class="gc-sheet" data-sheet>
+        <header class="gc-sheet-head">
+          <p class="gc-sheet-kicker">Практика «Короткий концепт»</p>
+          <h3>Лист концепта</h3>
+          <div class="gc-sheet-cards" data-sheet-cards aria-label="Выбранные карточки"></div>
+        </header>
+
+        <div class="gc-sheet-fields">
+          <label class="gc-sheet-field">
+            <span class="gc-sheet-label"><b>1</b> Название</span>
+            <input type="text" data-sheet-field="name" maxlength="120" autocomplete="off" placeholder="Придумайте название игры">
+          </label>
+          <label class="gc-sheet-field">
+            <span class="gc-sheet-label"><b>2</b> Что делает игрок <em>основная механика · 1–2 предложения</em></span>
+            <textarea data-sheet-field="mechanic" rows="3" placeholder="Опишите главное действие игрока"></textarea>
+          </label>
+          <label class="gc-sheet-field">
+            <span class="gc-sheet-label"><b>3</b> Что он чувствует <em>эстетика: одно слово + объяснение</em></span>
+            <textarea data-sheet-field="feeling" rows="2" placeholder="Например: азарт — хочется попробовать ещё раз"></textarea>
+          </label>
+          <label class="gc-sheet-field">
+            <span class="gc-sheet-label"><b>4</b> Почему это интересно <em>«крючок»</em></span>
+            <textarea data-sheet-field="hook" rows="2" placeholder="Что заставит играть ещё"></textarea>
+          </label>
+          <label class="gc-sheet-field">
+            <span class="gc-sheet-label"><b>5</b> Как проверить идею за 5 минут <em>бумажный прототип? набор правил? демка?</em></span>
+            <textarea data-sheet-field="test" rows="2" placeholder="Опишите быструю проверку"></textarea>
+          </label>
+          <label class="gc-sheet-field gc-sheet-author">
+            <span class="gc-sheet-label">Автор(ы)</span>
+            <input type="text" data-sheet-field="authors" maxlength="120" autocomplete="off" placeholder="Имя или команда">
+          </label>
+        </div>
+        <div class="gc-sheet-actions">
+          <button type="button" class="gc-btn gc-btn-primary" data-print-sheet>Распечатать</button>
+          <button type="button" class="gc-btn" data-clear-sheet>Очистить</button>
+          <span class="gc-sheet-status" data-sheet-status role="status" aria-live="polite">Поля сохраняются в этом браузере</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p class="wrap">Специ<a class="admin-dot" href="admin.html" aria-label="Админка" style="text-decoration:none">а</a>льный <a class="footer-link" href="about.html">курс</a> «Итерация-8». <a class="footer-link" href="https://gpo.tusur.ru/chairs/9/projects/1637" target="_blank" rel="noopener noreferrer">Проект ГПО ЭМИС-2003 «Процедурная генерация игрового контента»</a>, <a class="footer-link" href="https://tusur.ru" target="_blank" rel="noopener noreferrer">ТУСУР</a>, <span data-year>2026</span>. Все права защищены.</p>
+  </footer>
+
+  <dialog class="gc-picker" aria-labelledby="gc-picker-title" data-picker>
+    <div class="gc-picker-inner">
+      <header class="gc-picker-head">
+        <div>
+          <p class="gc-picker-kicker" data-picker-kicker>Карточка</p>
+          <h2 id="gc-picker-title" data-picker-title>Заменить карточку</h2>
+        </div>
+        <button type="button" class="gc-picker-close" data-picker-close aria-label="Закрыть">×</button>
+      </header>
+      <p class="gc-picker-hint" data-picker-hint></p>
+      <div class="gc-picker-grid" data-picker-grid></div>
+      <footer class="gc-picker-actions">
+        <button type="button" class="gc-btn gc-btn-primary" data-picker-random>Случайная замена</button>
+        <button type="button" class="gc-btn" data-picker-close>Отмена</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <div class="gc-toast" data-toast role="status" aria-live="polite" hidden></div>
+
+  <script src="assets/vendor/mqtt/mqtt.min.js"></script>
+  <script src="assets/js/nav.js" defer></script>
+  <script src="assets/js/footer.js" defer></script>
+  <script type="module" src="assets/js/game-cards/app.js"></script>
+</body>
+</html>
