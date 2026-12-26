@@ -525,7 +525,10 @@ async function startPlayerConnection(room, name = "", autoJoin = false) {
   app.connected = false
   app.pendingGuess = 0
   app.name = normalizeName(name) || app.joinDraftName || ""
-  if (app.name) writeSession(`${SESSION_PREFIX}name`, app.name)
+  if (app.name) {
+    app.joinDraftName = app.name
+    writeSession(`${SESSION_PREFIX}name`, app.name)
+  }
   app.playerId = readPlayerId(room) || `p${randomId(10)}`
   writePlayerId(room, app.playerId)
   setUrl(room, false)
@@ -591,7 +594,7 @@ function handleStateMessage(payload) {
   }
   updateHostStale()
   if (self || app.joining) renderState()
-  else renderJoinForm()
+  else if (!updateJoinScreen(state)) renderJoinForm()
 }
 
 function updateHostStale() {
@@ -746,10 +749,35 @@ function renderHostNameForm() {
   setReadyFlag(true)
 }
 
+function joinNoteText(state) {
+  if (!state) {
+    return app.connected ? "Ведущий ещё не появился в комнате — как только он откроет её, вы сможете войти." : ""
+  }
+  const host = getPlayer(state, state.hostId)
+  if (state.phase === "lobby") {
+    return host ? `Ведущий — ${esc(host.name)}. Введите имя — и попадёте в лобби.` : ""
+  }
+  if (state.phase === "create") {
+    return "Мастерская уже идёт — успейте войти и собрать свою снежинку до конца таймера."
+  }
+  return "Игра уже идёт. Вы присоединитесь, когда ведущий начнёт новый сбор."
+}
+
+/** Обновляет только подпись под формой входа, не пересоздавая поле имени. */
+function updateJoinScreen(state = app.state) {
+  const note = dom.root?.querySelector("[data-sn-join-note]")
+  if (!note) return false
+  const text = joinNoteText(state)
+  note.innerHTML = text
+  note.hidden = !text
+  return true
+}
+
 function renderJoinForm() {
   app.viewKey = "join"
   const code = app.presetRoom || app.room
-  const name = app.name || app.joinDraftName || ""
+  const name = app.joinDraftName || app.name || ""
+  const note = joinNoteText(app.state)
   dom.root.innerHTML = `
     <section class="sn-card sn-landing-card sn-join-form">
       <div class="sn-landing-card-head"><span class="sn-landing-icon">❄</span><span>Вход в комнату</span></div>
@@ -761,7 +789,7 @@ function renderJoinForm() {
         <button class="sn-btn sn-btn-primary sn-btn-wide" type="submit">Войти в игру →</button>
       </form>
       ${app.formError ? `<p class="sn-form-error" role="alert">${esc(app.formError)}</p>` : ""}
-      ${!app.state && app.connected ? `<p class="sn-guest-note">Ведущий ещё не появился в комнате — как только он откроет её, вы автоматически попадёте в лобби.</p>` : ""}
+      <p class="sn-guest-note" data-sn-join-note${note ? "" : " hidden"}>${note}</p>
       <div class="sn-home-switch"><button class="sn-text-btn" type="button" data-sn-action="show-home">Выбрать другую роль</button></div>
     </section>`
   setReadyFlag(true)
@@ -803,7 +831,7 @@ function render() {
     const self = getSelf(app.state)
     if (!self) {
       if (app.joining) renderWaitingJoin()
-      else renderJoinForm()
+      else if (!updateJoinScreen(app.state)) renderJoinForm()
       return
     }
     renderState()
@@ -1561,6 +1589,16 @@ function handleChange(event) {
   saveOwnDesign()
 }
 
+function handleInput(event) {
+  const input = event.target instanceof HTMLInputElement ? event.target : null
+  if (!input || input.name !== "name") return
+  const form = input.closest("form[data-form]")
+  if (!form) return
+  const draft = input.value
+  if (form.dataset.form === "join") app.joinDraftName = draft
+  else if (form.dataset.form === "create-host" || form.dataset.form === "host-resume") app.hostDraftName = draft
+}
+
 /* ───────────────────────────── Старт ───────────────────────────── */
 
 function boot() {
@@ -1570,6 +1608,7 @@ function boot() {
   dom.root.addEventListener("click", handleClick)
   dom.root.addEventListener("submit", handleSubmit)
   dom.root.addEventListener("change", handleChange)
+  dom.root.addEventListener("input", handleInput)
 
   app.countdownTimer = window.setInterval(updateCountdowns, 250)
   app.watchTimer = window.setInterval(() => {

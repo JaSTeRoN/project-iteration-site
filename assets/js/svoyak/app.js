@@ -399,10 +399,17 @@ function clearConnectionTimers() {
   app.pendingChoice = null
 }
 
+function handleInput(event) {
+  const input = event.target instanceof HTMLInputElement ? event.target : null
+  if (!input || !input.matches('[data-sv-name]')) return
+  if (input.closest('form[data-sv-form="join"]')) app.joinDraftName = input.value
+}
+
 function boot() {
   if (!dom.root) return
   dom.root.addEventListener("click", onClick)
   dom.root.addEventListener("submit", onSubmit)
+  dom.root.addEventListener("input", handleInput)
   app.watchTimer = window.setInterval(() => {
     updateConnectionUi()
     updateStaleBanner()
@@ -920,15 +927,13 @@ function renderHostForm(error = "") {
 function renderJoinForm(error = "") {
   setReady(true)
   const state = app.state
-  const host = state?.players.find((player) => player.id === state.hostId)
   const draft = app.joinDraftName || readJoinName()
-  const running = state && state.phase !== "lobby"
   dom.root.innerHTML = `<section class="sv-entry sv-entry-single">
     <div class="sv-entry-card sv-entry-card-narrow">
       <span class="sv-sticker">Комната ${esc(app.room)}</span>
       <p class="sv-eyebrow">Игрок</p>
       <h2>Введите имя</h2>
-      <p class="sv-entry-desc">${host ? `Ведущий — <strong>${esc(host.name)}</strong>. ` : ""}${running ? "Игра уже идёт: вы присоединитесь с нулём очков." : "Скоро начнём — имя появится в лобби и на табло."}</p>
+      <p class="sv-entry-desc" data-sv-join-desc>${joinDescriptionHtml(state)}</p>
       <form data-sv-form="join" novalidate>
         <label class="sv-field">Ваше имя
           <input class="sv-input" name="name" data-sv-name maxlength="24" autocomplete="nickname" placeholder="Например, Снегурочка" value="${esc(draft)}" required ${app.joining ? "disabled" : ""}>
@@ -1019,6 +1024,14 @@ function renderApp() {
   if (app.role === "player" && !state.players.some((player) => player.id === app.playerId)) {
     if (state.phase === "finished") {
       html = buildShell(state, buildFinal(state, { spectator: true }))
+    } else if (updateJoinScreen(state)) {
+      // Игрок ещё печатает имя: обновляем только подпись и состояние кнопки,
+      // чтобы не потерять фокус, курсор и недописанный текст.
+      setReady(true)
+      startCountdown()
+      updateConnectionUi()
+      updateStaleBanner()
+      return
     } else {
       html = buildJoinScreen(state)
     }
@@ -1033,15 +1046,13 @@ function renderApp() {
 }
 
 function buildJoinScreen(state) {
-  const host = state.players.find((player) => player.id === state.hostId)
   const draft = app.joinDraftName || readJoinName()
-  const running = state.phase !== "lobby"
   return `<section class="sv-entry sv-entry-single">
     <div class="sv-entry-card sv-entry-card-narrow">
       <span class="sv-sticker">Комната ${esc(state.room)}</span>
       <p class="sv-eyebrow">Игрок</p>
       <h2>Введите имя</h2>
-      <p class="sv-entry-desc">${host ? `Ведущий — <strong>${esc(host.name)}</strong>. ` : ""}${running ? "Игра уже идёт: вы присоединитесь с нулём очков." : "Скоро начнём — имя появится в лобби и на табло."}</p>
+      <p class="sv-entry-desc" data-sv-join-desc>${joinDescriptionHtml(state)}</p>
       <form data-sv-form="join" novalidate>
         <label class="sv-field">Ваше имя
           <input class="sv-input" name="name" data-sv-name maxlength="24" autocomplete="nickname" placeholder="Например, Снегурочка" value="${esc(draft)}" required ${app.joining ? "disabled" : ""}>
@@ -1052,6 +1063,33 @@ function buildJoinScreen(state) {
       <p class="sv-entry-hint">Если имя уже занято, мы аккуратно добавим к нему цифру.</p>
     </div>
   </section>`
+}
+
+function joinDescriptionHtml(state) {
+  const host = state.players.find((player) => player.id === state.hostId)
+  const running = state.phase !== "lobby"
+  return `${host ? `Ведущий — <strong>${esc(host.name)}</strong>. ` : ""}${running ? "Игра уже идёт: вы присоединитесь с нулём очков." : "Скоро начнём — имя появится в лобби и на табло."}`
+}
+
+/** Обновляет форму входа на месте, не пересоздавая поле имени. */
+function updateJoinScreen(state) {
+  const form = dom.root.querySelector('[data-sv-form="join"]')
+  if (!form) return false
+  const description = form.closest(".sv-entry")?.querySelector("[data-sv-join-desc]")
+  if (description) description.innerHTML = joinDescriptionHtml(state)
+  const nameInput = form.querySelector("[data-sv-name]")
+  if (nameInput) nameInput.disabled = Boolean(app.joining)
+  const button = form.querySelector('button[type="submit"]')
+  if (button) {
+    button.disabled = Boolean(app.joining)
+    button.textContent = app.joining ? "Входим в игру…" : "Войти в игру →"
+  }
+  const error = form.querySelector("[data-sv-error]")
+  if (error) {
+    error.textContent = app.joinError || ""
+    error.hidden = !app.joinError
+  }
+  return true
 }
 
 function buildScreen(state) {
