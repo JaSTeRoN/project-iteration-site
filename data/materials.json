@@ -109,7 +109,12 @@
       "note": "",
       "kind": "link",
       "url": "",
-      "links": [],
+      "links": [
+        {
+          "title": "Туториал для самостоятельной разработки",
+          "url": "https://xn----8sbnbocj4aikguc3dyh.xn--p1ai/materials/articles.html#material-a-e1f755a13a"
+        }
+      ],
       "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-03-1700"
@@ -121,7 +126,12 @@
       "note": "",
       "kind": "link",
       "url": "",
-      "links": [],
+      "links": [
+        {
+          "title": "Туториал для самостоятельной разработки",
+          "url": "https://xn----8sbnbocj4aikguc3dyh.xn--p1ai/materials/articles.html#material-a-e1f755a13a"
+        }
+      ],
       "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-05-2000"
@@ -133,7 +143,12 @@
       "note": "",
       "kind": "link",
       "url": "",
-      "links": [],
+      "links": [
+        {
+          "title": "Туториал для самостоятельной разработки",
+          "url": "https://xn----8sbnbocj4aikguc3dyh.xn--p1ai/materials/articles.html#material-a-7380fe78c5"
+        }
+      ],
       "attachments": [],
       "presentation": "",
       "lessonId": "ev-2026-12-12-2000"
