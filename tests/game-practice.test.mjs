@@ -12,6 +12,7 @@ import {
   RUNNER,
   clamp,
   formatTime,
+  isPuzzleWall,
   platformAt,
   runnerObstacleVisible,
   runnerTelegraph,
@@ -40,6 +41,22 @@ test("пара 1: A запаздывает, B отзывчивая и проща
   assert.equal(PLATFORMER.good.landingLock, 0)
   assert.equal(PLATFORMER.good.jumpSound, true)
   assert.equal(PLATFORMER.good.landingFeedback, true)
+  // Прыжок стал выше и длится дольше, чтобы прощать неточный тайминг.
+  assert.equal(PLATFORMER_LEVEL.jumpVelocity, -660)
+  assert.equal(PLATFORMER_LEVEL.gravity, 1250)
+  assert.equal(RUNNER.jumpVelocity, -660)
+  assert.equal(RUNNER.gravity, 1250)
+})
+
+test("прыжок в обеих играх достаточно высокий и долгий для щадящего тайминга", () => {
+  const airtime = (2 * Math.abs(PLATFORMER_LEVEL.jumpVelocity)) / PLATFORMER_LEVEL.gravity
+  const height = PLATFORMER_LEVEL.jumpVelocity ** 2 / (2 * PLATFORMER_LEVEL.gravity)
+  assert.ok(airtime > 1, `время в воздухе: ${airtime}`)
+  assert.ok(height > 120, `высота прыжка: ${height}`)
+  // В хорошем Бегуне прыжок должен длиться дольше телеграфа и прохода
+  // препятствия: реакция прямо на звук/тень не приводит к падению.
+  const overlapExit = (RUNNER.playerWidth / 2 + RUNNER.obstacleWidth / 2) / RUNNER.speed
+  assert.ok(airtime > RUNNER.good.telegraph + overlapExit)
 })
 
 test("пара 1: платформы одинаковые и образуют ровные разрывы по 90 px", () => {
@@ -58,8 +75,8 @@ test("пара 1: платформы одинаковые и образуют р
   assert.equal(platformAt(PLATFORMER_LEVEL.finishX + 200), null)
 })
 
-test("пара 2: телеграф 0,15 с против 0,8 с и одинаковый ритм препятствий", () => {
-  assert.equal(runnerTelegraph("bad"), 0.15)
+test("пара 2: телеграф 0,45 с против 0,8 с и одинаковый ритм препятствий", () => {
+  assert.equal(runnerTelegraph("bad"), 0.45)
   assert.equal(runnerTelegraph("good"), 0.8)
   assert.equal(RUNNER.bad.shadow, false)
   assert.equal(RUNNER.bad.sound, false)
@@ -72,21 +89,61 @@ test("пара 2: телеграф 0,15 с против 0,8 с и одинако
   const playerWorldX = RUNNER.obstacles[0].x - 0.5 * RUNNER.speed
   assert.equal(runnerObstacleVisible(RUNNER.obstacles[0].x, playerWorldX, "bad"), false)
   assert.equal(runnerObstacleVisible(RUNNER.obstacles[0].x, playerWorldX, "good"), true)
+  // Окна 0,45 с хватает, чтобы препятствие успело появиться на экране.
+  const shortNotice = RUNNER.obstacles[0].x - 0.2 * RUNNER.speed
+  assert.equal(runnerObstacleVisible(RUNNER.obstacles[0].x, shortNotice, "bad"), true)
   const lastMoment = RUNNER.obstacles[0].x - 0.1 * RUNNER.speed
   assert.equal(runnerObstacleVisible(RUNNER.obstacles[0].x, lastMoment, "bad"), true)
 })
 
-test("пара 3: в A ровно 8 строк инструкции, комната безопасна и проходима", () => {
+test("пара 3: в плохой версии ровно 8 строк инструкции, комната безопасна и проходима", () => {
   assert.equal(PUZZLE_INSTRUCTIONS.length, 8)
   assert.match(PUZZLE_INSTRUCTIONS[0], /вправо/)
   assert.match(PUZZLE_INSTRUCTIONS[6], /портал/)
-  assert.equal(PUZZLE.corridorRow, 2)
-  assert.deepEqual(PUZZLE.start, { x: 1, y: 2 })
-  assert.deepEqual(PUZZLE.plate, { x: 3, y: 2 })
-  assert.deepEqual(PUZZLE.gate, { x: 5, y: 2 })
-  assert.deepEqual(PUZZLE.portal, { x: 6, y: 2 })
+  assert.equal(PUZZLE.cols, 8)
+  assert.equal(PUZZLE.rows, 6)
+  assert.equal(PUZZLE.cell, 68)
+  assert.deepEqual(PUZZLE.start, { x: 1, y: 4 })
+  assert.deepEqual(PUZZLE.plate, { x: 3, y: 4 })
+  assert.deepEqual(PUZZLE.gate, { x: 5, y: 1 })
+  assert.deepEqual(PUZZLE.portal, { x: 6, y: 1 })
   // Плита встречается раньше ворот, а ворота — раньше портала.
   assert.ok(PUZZLE.start.x < PUZZLE.plate.x && PUZZLE.plate.x < PUZZLE.gate.x && PUZZLE.gate.x < PUZZLE.portal.x)
+})
+
+test("пара 3: по комнате можно ходить в четыре стороны, но портал закрыт со всех сторон", () => {
+  // Из старта доступны и вправо, и вверх — движение не ограничено одной строкой.
+  assert.equal(isPuzzleWall(2, 4), false)
+  assert.equal(isPuzzleWall(1, 3), false)
+  assert.equal(isPuzzleWall(4, 3), false)
+  assert.equal(isPuzzleWall(4, 2), false)
+  assert.equal(isPuzzleWall(5, 3), false)
+  // Слева и снизу старт ограничен стенами.
+  assert.equal(isPuzzleWall(0, 4), true)
+  assert.equal(isPuzzleWall(1, 5), true)
+  // Выход окружён стенами: сверху, справа и снизу — стены, слева — ворота.
+  assert.equal(isPuzzleWall(6, 0), true)
+  assert.equal(isPuzzleWall(7, 1), true)
+  assert.equal(isPuzzleWall(6, 2), true)
+  assert.equal(isPuzzleWall(5, 1), false)
+  assert.deepEqual(PUZZLE.walls, [
+    [5, 2],
+    [6, 2],
+  ])
+  // К воротам можно подойти только слева; после открытия они ведут к порталу.
+  assert.equal(isPuzzleWall(4, 1), false)
+  assert.equal(isPuzzleWall(5, 0), true)
+  assert.equal(isPuzzleWall(5, 2), true)
+  const gateApproaches = [
+    [4, 1],
+    [5, 0],
+    [5, 2],
+    [6, 1],
+  ].filter(([x, y]) => !isPuzzleWall(x, y))
+  assert.deepEqual(gateApproaches, [
+    [4, 1],
+    [6, 1],
+  ])
 })
 
 test("пара 4: 5 искр за 20 секунд и 12 индикаторов в плохом HUD", () => {

@@ -6,6 +6,7 @@ import {
   RUNNER,
   clamp,
   formatTime,
+  isPuzzleWall,
   platformAt,
 } from "./core.js"
 
@@ -362,7 +363,7 @@ class BaseGame {
   }
 }
 
-/* ───────────────────────────── Пара 1: Прыгун ───────────────────────────── */
+/* ─────────────────────────────── Прыгун ─────────────────────────────── */
 
 class PlatformerGame extends BaseGame {
   constructor(panel, deps) {
@@ -396,15 +397,15 @@ class PlatformerGame extends BaseGame {
   showReady() {
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 01 · ${bad ? "A" : "B"}`,
-      title: bad ? "Плохая версия" : "Хорошая версия",
+      kicker: "Платформер",
+      title: bad ? "Плохая реализация" : "Хорошая реализация",
       text: bad
         ? "Прыжок срабатывает только через 0,35 с. Попробуйте пройти уровень: Воксель бежит сам, ваша задача — вовремя прыгать."
         : "Прыжок мгновенный. Coyote time 0,1 с и буфер прыжка 0,1 с прощают промахи. Тот же уровень — почувствуйте разницу.",
       label: "Запустить",
       action: "start",
     })
-    this.setStat("mode-chip", bad ? "A · задержка 0,35 с" : "B · без задержки + coyote 0,1 с")
+    this.setStat("mode-chip", bad ? "Задержка 0,35 с" : "Без задержки + coyote 0,1 с")
     this.setStat("attempts", "1")
     this.setStat("time", "0,0 с")
   }
@@ -543,11 +544,11 @@ class PlatformerGame extends BaseGame {
     const bad = this.mode === "bad"
     const time = `${formatTime(this.time)} с`
     this.showOverlay({
-      kicker: `Пара 01 · ${bad ? "A" : "B"}`,
+      kicker: "Платформер",
       title: "Уровень пройден!",
       text: bad
-        ? `Воксель финишировал за ${time}, попыток: ${this.attempts}. В A приходилось заранее угадывать момент прыжка: отклик запаздывал на 0,35 с.`
-        : `Воксель финишировал за ${time}, попыток: ${this.attempts}. В B управление отвечало сразу, а coyote time и буфер прощали неточности.`,
+        ? `Воксель финишировал за ${time}, попыток: ${this.attempts}. В плохой реализации приходилось заранее угадывать момент прыжка: отклик запаздывал на 0,35 с.`
+        : `Воксель финишировал за ${time}, попыток: ${this.attempts}. В хорошей реализации управление отвечало сразу, а coyote time и буфер прощали неточности.`,
       label: "Ещё раз",
       action: "retry",
     })
@@ -557,11 +558,11 @@ class PlatformerGame extends BaseGame {
     this.running = false
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 01 · ${bad ? "A" : "B"}`,
+      kicker: "Платформер",
       title: "Воксель упал",
       text: bad
-        ? "Прыжок сработал через 0,35 с — у края это уже поздно. В A управление не успевает за нажатием."
-        : "Даже отзывчивому управлению нужен точный момент. В B нажатие в воздухе не теряется — попробуйте ещё раз.",
+        ? "Прыжок сработал через 0,35 с — у края это уже поздно. В плохой реализации управление не успевает за нажатием."
+        : "Даже отзывчивому управлению нужен точный момент. В хорошей реализации нажатие в воздухе не теряется — попробуйте ещё раз.",
       label: "Ещё раз",
       action: "retry",
     })
@@ -673,7 +674,7 @@ class PlatformerGame extends BaseGame {
       ctx.fillText("ФИНИШ", finishScreenX, L.groundY - 146)
     }
 
-    // Пыль при приземлении в B.
+    // Пыль при приземлении в хорошей реализации.
     for (const puff of this.puffs) {
       const t = puff.age / puff.life
       const px = puff.x - this.cameraX
@@ -708,7 +709,7 @@ class PlatformerGame extends BaseGame {
   }
 }
 
-/* ───────────────────────────── Пара 2: Бегун ───────────────────────────── */
+/* ─────────────────────────────── Бегун ─────────────────────────────── */
 
 class RunnerGame extends BaseGame {
   constructor(panel, deps) {
@@ -736,15 +737,15 @@ class RunnerGame extends BaseGame {
   showReady() {
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 02 · ${bad ? "A" : "B"}`,
-      title: bad ? "Плохая версия" : "Хорошая версия",
+      kicker: "Раннер",
+      title: bad ? "Плохая реализация" : "Хорошая реализация",
       text: bad
-        ? "Препятствие появляется всего за 0,15 с до столкновения. Ни тени, ни звука. Попробуйте увернуться."
+        ? "Препятствие появляется всего за 0,45 с до столкновения. Ни тени, ни звука. Попробуйте увернуться."
         : "Препятствие видно за 0,8 с: тень, звук и повторяющийся ритм. Тот же маршрут — попробуйте предвидеть.",
       label: "Запустить",
       action: "start",
     })
-    this.setStat("mode-chip", bad ? "A · телеграф 0,15 с" : "B · телеграф 0,8 с")
+    this.setStat("mode-chip", bad ? "Телеграф 0,45 с" : "Телеграф 0,8 с")
     this.setStat("attempts", "1")
     this.setStat("time", "0,0 с")
   }
@@ -836,10 +837,10 @@ class RunnerGame extends BaseGame {
     const bad = this.mode === "bad"
     this.dust.push({ x: obstacle.x - this.cameraX, age: 0, life: 0.55 })
     this.showOverlay({
-      kicker: `Пара 02 · ${bad ? "A" : "B"}`,
+      kicker: "Раннер",
       title: bad ? "Не успел" : "Можно было предвидеть",
       text: bad
-        ? "Препятствие появилось за 0,15 с — реакции не хватит. В A ты не мог успеть: игра не дала шанса."
+        ? "Препятствие появилось за 0,45 с — реакции всё ещё не хватит. В плохой реализации игра не дала шанса."
         : "Тень, звук и ритм дали 0,8 с на подготовку. Ты мог предвидеть препятствие — попробуй ещё раз.",
       label: "Ещё раз",
       action: "retry",
@@ -850,11 +851,11 @@ class RunnerGame extends BaseGame {
     this.running = false
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 02 · ${bad ? "A" : "B"}`,
+      kicker: "Раннер",
       title: "Дистанция пройдена!",
       text: bad
-        ? `Маршрут пройден за ${formatTime(this.time)} с, попыток: ${this.attempts}. В A с телеграфом 0,15 с это скорее везение, чем навык.`
-        : `Маршрут пройден за ${formatTime(this.time)} с, попыток: ${this.attempts}. В B каждое препятствие было видно заранее — ошибки читаются как твои.`,
+        ? `Маршрут пройден за ${formatTime(this.time)} с, попыток: ${this.attempts}. В плохой реализации с телеграфом 0,45 с это скорее везение, чем навык.`
+        : `Маршрут пройден за ${formatTime(this.time)} с, попыток: ${this.attempts}. В хорошей реализации каждое препятствие было видно заранее — ошибки читаются как твои.`,
       label: "Ещё раз",
       action: "retry",
     })
@@ -1056,7 +1057,7 @@ class RunnerGame extends BaseGame {
   }
 }
 
-/* ─────────────────────────── Пара 3: Головоломка ─────────────────────────── */
+/* ───────────────────────────── Головоломка ───────────────────────────── */
 
 class PuzzleGame extends BaseGame {
   constructor(panel, deps) {
@@ -1115,24 +1116,15 @@ class PuzzleGame extends BaseGame {
   updateStats() {
     this.setStat("moves", String(this.moves))
     this.setStat("plate", this.platePressed ? "активна" : "не активна")
-    this.setStat("mode-chip", this.mode === "bad" ? "A · 8 строк текста" : "B · обучение уровнем")
+    this.setStat("mode-chip", this.mode === "bad" ? "8 строк текста" : "Обучение уровнем")
   }
 
   cellCenter(x, y) {
-    const cell = 76
+    const cell = PUZZLE.cell
     return {
       x: (960 - PUZZLE.cols * cell) / 2 + x * cell + cell / 2,
       y: (480 - PUZZLE.rows * cell) / 2 + y * cell + cell / 2,
     }
-  }
-
-  cellKey(x, y) {
-    return `${x}:${y}`
-  }
-
-  isWall(x, y) {
-    if (x < 1 || x >= PUZZLE.cols || y !== PUZZLE.corridorRow) return true
-    return false
   }
 
   pressDir(dir) {
@@ -1142,7 +1134,7 @@ class PuzzleGame extends BaseGame {
     const tx = this.gx + delta[0]
     const ty = this.gy + delta[1]
     this.facing = dir
-    if (this.isWall(tx, ty)) {
+    if (isPuzzleWall(tx, ty)) {
       this.sound.tone({ freq: 140, duration: 0.04, gain: 0.015, type: "triangle" })
       return
     }
@@ -1178,11 +1170,11 @@ class PuzzleGame extends BaseGame {
     this.running = false
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 03 · ${bad ? "A" : "B"}`,
+      kicker: "Головоломка",
       title: "Правило понято",
       text: bad
-        ? `Воксель дошёл до портала за ${this.moves} ходов. В A правило было описано восемью строками до начала — и работало только для тех, кто их прочитал.`
-        : `Воксель дошёл до портала за ${this.moves} ходов. В B не было инструкции: шаг вправо, плита и ворота сами объяснили правило. Ошибка была безопасной.`,
+        ? `Воксель дошёл до портала за ${this.moves} ходов. В плохой реализации правило было описано восемью строками до начала — и работало только для тех, кто их прочитал.`
+        : `Воксель дошёл до портала за ${this.moves} ходов. В хорошей реализации не было инструкции: плита, стрелки на полу и ворота сами объяснили правило.`,
       label: "Пройти ещё раз",
       action: "retry",
     })
@@ -1242,7 +1234,7 @@ class PuzzleGame extends BaseGame {
     }
     ctx.globalAlpha = 1
 
-    const cell = 76
+    const cell = PUZZLE.cell
     const originX = (960 - PUZZLE.cols * cell) / 2
     const originY = (480 - PUZZLE.rows * cell) / 2
     const time = this.clock
@@ -1252,7 +1244,7 @@ class PuzzleGame extends BaseGame {
       for (let x = 0; x < PUZZLE.cols; x += 1) {
         const px = originX + x * cell
         const py = originY + y * cell
-        const floor = y === PUZZLE.corridorRow && x >= 1
+        const floor = !isPuzzleWall(x, y)
         if (floor) {
           const g = ctx.createLinearGradient(0, py, 0, py + cell)
           g.addColorStop(0, "#18425a")
@@ -1281,26 +1273,25 @@ class PuzzleGame extends BaseGame {
     ctx.lineWidth = 2
     ctx.strokeRect(originX - 2, originY - 2, PUZZLE.cols * cell + 4, PUZZLE.rows * cell + 4)
 
-    // Стрелки на полу — только в B.
+    // Стрелки на полу — только в хорошей реализации.
     if (this.mode === "good") {
-      const arrowCells = [
-        [1, 2],
-        [2, 2],
-        [4, 2],
-      ]
-      arrowCells.forEach(([x, y], index) => {
-        const c = this.cellCenter(x, y)
+      const angles = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }
+      PUZZLE.arrows.forEach((arrow, index) => {
+        if (arrow.onlyWhenOpen && !this.gateOpen) return
+        const c = this.cellCenter(arrow.x, arrow.y)
         const pulse = 0.5 + Math.sin(time * 3.4 - index * 0.8) * 0.24
         ctx.save()
+        ctx.translate(c.x, c.y)
+        ctx.rotate(angles[arrow.dir] || 0)
         ctx.globalAlpha = this.solved ? 0.2 : pulse
         ctx.strokeStyle = "#ffe2a0"
         ctx.lineWidth = 5
         ctx.lineCap = "round"
         ctx.lineJoin = "round"
         ctx.beginPath()
-        ctx.moveTo(c.x - 12, c.y - 12)
-        ctx.lineTo(c.x + 8, c.y)
-        ctx.lineTo(c.x - 12, c.y + 12)
+        ctx.moveTo(-12, -12)
+        ctx.lineTo(8, 0)
+        ctx.lineTo(-12, 12)
         ctx.stroke()
         ctx.restore()
       })
@@ -1391,7 +1382,7 @@ class PuzzleGame extends BaseGame {
       const frame = (Math.floor(time * 15) % frames) + 1
       spriteKey = `walk_${this.facing}_${frame}`
     }
-    drawCharacter(ctx, this.sprites, spriteKey, px, py + 26, 70)
+    drawCharacter(ctx, this.sprites, spriteKey, px, py + 24, 66)
 
     // Виньетка.
     const vignette = ctx.createRadialGradient(480, 240, 140, 480, 240, 600)
@@ -1402,7 +1393,7 @@ class PuzzleGame extends BaseGame {
   }
 }
 
-/* ───────────────────────────── Пара 4: HUD ───────────────────────────── */
+/* ───────────────────────────────── HUD ───────────────────────────────── */
 
 class HudGame extends BaseGame {
   constructor(panel, deps) {
@@ -1470,15 +1461,15 @@ class HudGame extends BaseGame {
   showReady() {
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 04 · ${bad ? "A" : "B"}`,
-      title: bad ? "Плохая версия" : "Хорошая версия",
+      kicker: "HUD",
+      title: bad ? "Плохая реализация" : "Хорошая реализация",
       text: bad
         ? "На экране 12 индикаторов. Собери 5 искр за 20 секунд — и попробуй не потерять, что здесь вообще главное."
         : "Одна цель и один ресурс. Собери 5 искр, пока идёт время. Всё остальное — только по контексту.",
       label: "Запустить",
       action: "start",
     })
-    this.setStat("mode-chip", bad ? "A · 12 индикаторов" : "B · 2 показателя")
+    this.setStat("mode-chip", bad ? "12 индикаторов" : "2 показателя")
     this.updateHud()
   }
 
@@ -1605,11 +1596,11 @@ class HudGame extends BaseGame {
     const bad = this.mode === "bad"
     const left = formatTime(this.timeLeft)
     this.showOverlay({
-      kicker: `Пара 04 · ${bad ? "A" : "B"}`,
+      kicker: "HUD",
       title: "Цель достигнута!",
       text: bad
-        ? `5 искр собраны, осталось ${left} с. В A пришлось помнить, что «Искры» среди двенадцати цифр — это и есть цель.`
-        : `5 искр собраны, осталось ${left} с. В B цель и время всегда на виду — глаз сразу понимает, что важно.`,
+        ? `5 искр собраны, осталось ${left} с. В плохой реализации пришлось помнить, что «Искры» среди двенадцати цифр — это и есть цель.`
+        : `5 искр собраны, осталось ${left} с. В хорошей реализации цель и время всегда на виду — глаз сразу понимает, что важно.`,
       label: "Ещё раз",
       action: "retry",
     })
@@ -1620,11 +1611,11 @@ class HudGame extends BaseGame {
     this.running = false
     const bad = this.mode === "bad"
     this.showOverlay({
-      kicker: `Пара 04 · ${bad ? "A" : "B"}`,
+      kicker: "HUD",
       title: "Время вышло",
       text: bad
-        ? "В A легко отвлечься на двенадцать индикаторов и потерять счёт времени. Попробуй ещё раз."
-        : "В B время всегда на виду: попробуй ещё раз, собери 5 искр.",
+        ? "В плохой реализации легко отвлечься на двенадцать индикаторов и потерять счёт времени. Попробуй ещё раз."
+        : "В хорошей реализации время всегда на виду: попробуй ещё раз, собери 5 искр.",
       label: "Ещё раз",
       action: "retry",
     })

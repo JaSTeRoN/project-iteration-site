@@ -9,7 +9,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#07111c">
   <title>Плохая игра → хорошая — Итерация-8</title>
-  <meta name="description" content="Практика по геймдизайну: четыре пары A/B-демок о отзывчивости, телеграфе, обучении действием и фокусе HUD. Один уровень — две версии.">
+  <meta name="description" content="Практика по геймдизайну: четыре пары демок о отзывчивости, телеграфе, обучении действием и фокусе HUD. Один уровень — две версии.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -37,24 +37,9 @@
       <img class="lead-mascot" src="assets/brand/voxel/pixel_quest.webp" alt="" aria-hidden="true">
       <div>
         <h1>Плохая игра → хорошая</h1>
-        <p>Четыре пары дизайн-решений. Один уровень, две версии: сначала A — антипример, потом B — хорошая.</p>
+        <p>Четыре пары дизайн-решений. Один уровень, две версии: сначала плохая реализация, потом хорошая.</p>
       </div>
     </div>
-
-    <section class="gp-intro" aria-labelledby="gp-intro-title">
-      <div class="gp-intro-copy">
-        <p class="gp-eyebrow">Практика · 4 пары</p>
-        <h2 id="gp-intro-title">Один уровень. Две версии.</h2>
-        <p>Геометрия и правила остаются одинаковыми. Меняются только тайминги, подсказки, звук и интерфейс — то, что геймдизайнер вправе решить сам.</p>
-        <p>Сначала включите <strong>A</strong> и спросите себя: «Что именно здесь бесит?» Затем переключите на <strong>B</strong> и попробуйте ещё раз.</p>
-      </div>
-      <ul class="gp-map" aria-label="Четыре пары практики">
-        <li data-tab-map="platformer"><span>01</span><div><strong>Прыгун</strong><em>неотзывчивое → отзывчивое</em></div></li>
-        <li data-tab-map="runner"><span>02</span><div><strong>Бегун</strong><em>нечестное → предсказуемое</em></div></li>
-        <li data-tab-map="puzzle"><span>03</span><div><strong>Головоломка</strong><em>непонятное → обучение действием</em></div></li>
-        <li data-tab-map="hud"><span>04</span><div><strong>HUD</strong><em>перегруженное → фокус</em></div></li>
-      </ul>
-    </section>
 
     <div class="gp-toolbar">
       <div class="gp-tabs" role="tablist" aria-label="Пары для сравнения">
@@ -75,16 +60,16 @@
     </div>
 
     <div class="gp-lab">
-      <!-- ПАРА 1: ПЛАТФОРМЕР -->
+      <!-- ПРЫГУН -->
       <article class="gp-panel" id="gp-panel-platformer" role="tabpanel" aria-labelledby="gp-tab-platformer" data-game="platformer" data-mode="bad">
         <div class="gp-panel-top">
           <div>
-            <p class="gp-panel-kicker">Пара 01 · Платформер</p>
+            <p class="gp-panel-kicker">Платформер</p>
             <h2>«Меня не слушаются» → «Я контролирую»</h2>
           </div>
           <div class="gp-mode-switch" role="group" aria-label="Версия прыгуна">
-            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-platformer-bad"><span>A</span> Плохая</button>
-            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-platformer-good"><span>B</span> Хорошая</button>
+            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-platformer-bad">Плохая реализация</button>
+            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-platformer-good">Хорошая реализация</button>
           </div>
         </div>
         <div class="gp-layout">
@@ -93,14 +78,14 @@
               <div class="gp-live" aria-label="Ход игры">
                 <span>Попытка <b data-stat="attempts">1</b></span>
                 <span>Время <b data-stat="time">0,0 с</b></span>
-                <span class="gp-mode-chip" data-stat="mode-chip">A · задержка 0,35 с</span>
+                <span class="gp-mode-chip" data-stat="mode-chip">Задержка 0,35 с</span>
               </div>
               <div class="gp-canvas-wrap">
                 <canvas class="gp-canvas" id="gp-canvas-platformer" width="960" height="480" tabindex="0" aria-label="Прыгун: Воксель бежит по платформам. Пробел, стрелка вверх, W или кнопка «Прыжок» — прыгнуть." data-game-canvas="platformer"></canvas>
                 <div class="gp-overlay" data-overlay hidden>
                   <div class="gp-overlay-card">
-                    <p class="gp-overlay-kicker" data-overlay-kicker>Пара 01 · A</p>
-                    <h3 data-overlay-title>Плохая версия</h3>
+                    <p class="gp-overlay-kicker" data-overlay-kicker>Платформер</p>
+                    <h3 data-overlay-title>Плохая реализация</h3>
                     <p data-overlay-text></p>
                     <div class="gp-overlay-actions">
                       <button type="button" class="gp-btn gp-btn-primary" data-overlay-action="start" data-testid="start-platformer">Запустить</button>
@@ -117,12 +102,12 @@
               </div>
             </div>
           </div>
-          <aside class="gp-side" aria-label="Разбор пары 1">
+          <aside class="gp-side" aria-label="Разбор прыгуна">
             <div class="gp-side-block">
               <p class="gp-side-label">Что меняется</p>
               <div class="gp-compare">
                 <div class="gp-compare-col" data-version="bad">
-                  <span class="gp-version-pill">A · антипример</span>
+                  <span class="gp-version-pill">Плохая реализация</span>
                   <ul>
                     <li>Прыжок срабатывает через <strong>0,35 с</strong> после нажатия.</li>
                     <li>Нет coyote time и буфера прыжка.</li>
@@ -131,7 +116,7 @@
                   </ul>
                 </div>
                 <div class="gp-compare-col" data-version="good">
-                  <span class="gp-version-pill">B · хорошая</span>
+                  <span class="gp-version-pill">Хорошая реализация</span>
                   <ul>
                     <li>Прыжок в тот же кадр.</li>
                     <li>Coyote time <strong>0,1 с</strong> и буфер прыжка <strong>0,1 с</strong>.</li>
@@ -143,21 +128,21 @@
             </div>
             <blockquote class="gp-question"><span>Что спросить</span>«В какой версии вы чувствуете, что управляете персонажем? Почему?»</blockquote>
             <p class="gp-conclusion"><span>Вывод</span>Отзывчивость — это дизайн, а не «графика».</p>
-            <p class="gp-note">Уровень одинаковый. В A попробуйте прыгнуть у самого края — и посмотрите, где именно теряется управление.</p>
+            <p class="gp-note">Уровень одинаковый. В плохой реализации попробуйте прыгнуть у самого края — и посмотрите, где именно теряется управление.</p>
           </aside>
         </div>
       </article>
 
-      <!-- ПАРА 2: РАННЕР -->
+      <!-- БЕГУН -->
       <article class="gp-panel" id="gp-panel-runner" role="tabpanel" aria-labelledby="gp-tab-runner" data-game="runner" data-mode="bad" hidden>
         <div class="gp-panel-top">
           <div>
-            <p class="gp-panel-kicker">Пара 02 · Раннер</p>
+            <p class="gp-panel-kicker">Раннер</p>
             <h2>«Нечестно» → «Я ошибся, но мог предвидеть»</h2>
           </div>
           <div class="gp-mode-switch" role="group" aria-label="Версия бегуна">
-            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-runner-bad"><span>A</span> Плохая</button>
-            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-runner-good"><span>B</span> Хорошая</button>
+            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-runner-bad">Плохая реализация</button>
+            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-runner-good">Хорошая реализация</button>
           </div>
         </div>
         <div class="gp-layout">
@@ -166,14 +151,14 @@
               <div class="gp-live" aria-label="Ход игры">
                 <span>Попытка <b data-stat="attempts">1</b></span>
                 <span>Время <b data-stat="time">0,0 с</b></span>
-                <span class="gp-mode-chip" data-stat="mode-chip">A · телеграф 0,15 с</span>
+                <span class="gp-mode-chip" data-stat="mode-chip">Телеграф 0,45 с</span>
               </div>
               <div class="gp-canvas-wrap">
                 <canvas class="gp-canvas" id="gp-canvas-runner" width="960" height="480" tabindex="0" aria-label="Бегун: Воксель бежит по дорожке. Пробел, стрелка вверх, W или кнопка «Прыжок» — прыгнуть через препятствие." data-game-canvas="runner"></canvas>
                 <div class="gp-overlay" data-overlay hidden>
                   <div class="gp-overlay-card">
-                    <p class="gp-overlay-kicker" data-overlay-kicker>Пара 02 · A</p>
-                    <h3 data-overlay-title>Плохая версия</h3>
+                    <p class="gp-overlay-kicker" data-overlay-kicker>Раннер</p>
+                    <h3 data-overlay-title>Плохая реализация</h3>
                     <p data-overlay-text></p>
                     <div class="gp-overlay-actions">
                       <button type="button" class="gp-btn gp-btn-primary" data-overlay-action="start" data-testid="start-runner">Запустить</button>
@@ -190,20 +175,20 @@
               </div>
             </div>
           </div>
-          <aside class="gp-side" aria-label="Разбор пары 2">
+          <aside class="gp-side" aria-label="Разбор бегуна">
             <div class="gp-side-block">
               <p class="gp-side-label">Что меняется</p>
               <div class="gp-compare">
                 <div class="gp-compare-col" data-version="bad">
-                  <span class="gp-version-pill">A · антипример</span>
+                  <span class="gp-version-pill">Плохая реализация</span>
                   <ul>
-                    <li>Препятствие появляется за <strong>0,15 с</strong> до столкновения.</li>
+                    <li>Препятствие появляется за <strong>0,45 с</strong> до столкновения.</li>
                     <li>Нет тени и звука.</li>
                     <li>Реакции человека не хватает.</li>
                   </ul>
                 </div>
                 <div class="gp-compare-col" data-version="good">
-                  <span class="gp-version-pill">B · хорошая</span>
+                  <span class="gp-version-pill">Хорошая реализация</span>
                   <ul>
                     <li>Препятствие видно за <strong>0,8 с</strong>.</li>
                     <li>Есть тень, звук и повторяющийся ритм.</li>
@@ -212,23 +197,23 @@
                 </div>
               </div>
             </div>
-            <blockquote class="gp-question"><span>Что спросить</span>«Кого вы вините в A? А в B?»</blockquote>
+            <blockquote class="gp-question"><span>Что спросить</span>«Кого вы вините в плохой версии? А в хорошей?»</blockquote>
             <p class="gp-conclusion"><span>Вывод</span>Телеграф — это уважение к игроку. Смерть должна быть понятной.</p>
-            <p class="gp-note">Ритм препятствий одинаковый. В B тень и звук дают время подготовиться; в A — только 0,15 секунды.</p>
+            <p class="gp-note">Ритм препятствий одинаковый. В хорошей версии тень и звук дают время подготовиться; в плохой — только 0,45 секунды.</p>
           </aside>
         </div>
       </article>
 
-      <!-- ПАРА 3: ГОЛОВОЛОМКА -->
+      <!-- ГОЛОВОЛОМКА -->
       <article class="gp-panel" id="gp-panel-puzzle" role="tabpanel" aria-labelledby="gp-tab-puzzle" data-game="puzzle" data-mode="bad" hidden>
         <div class="gp-panel-top">
           <div>
-            <p class="gp-panel-kicker">Пара 03 · Головоломка</p>
+            <p class="gp-panel-kicker">Головоломка</p>
             <h2>«Текстовая инструкция» → «Обучение уровнем»</h2>
           </div>
           <div class="gp-mode-switch" role="group" aria-label="Версия головоломки">
-            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-puzzle-bad"><span>A</span> Плохая</button>
-            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-puzzle-good"><span>B</span> Хорошая</button>
+            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-puzzle-bad">Плохая реализация</button>
+            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-puzzle-good">Хорошая реализация</button>
           </div>
         </div>
         <div class="gp-layout">
@@ -237,13 +222,13 @@
               <div class="gp-live" aria-label="Ход игры">
                 <span>Ходов <b data-stat="moves">0</b></span>
                 <span>Плита <b data-stat="plate">не активна</b></span>
-                <span class="gp-mode-chip" data-stat="mode-chip">A · 8 строк текста</span>
+                <span class="gp-mode-chip" data-stat="mode-chip">8 строк текста</span>
               </div>
               <div class="gp-canvas-wrap">
                 <canvas class="gp-canvas" id="gp-canvas-puzzle" width="960" height="480" tabindex="0" aria-label="Головоломка: проведите Вокселя по комнате к порталу. Стрелки, WASD или кнопки направления." data-game-canvas="puzzle"></canvas>
                 <div class="gp-overlay" data-overlay hidden>
                   <div class="gp-overlay-card">
-                    <p class="gp-overlay-kicker" data-overlay-kicker>Пара 03</p>
+                    <p class="gp-overlay-kicker" data-overlay-kicker>Головоломка</p>
                     <h3 data-overlay-title>Комната пройдена</h3>
                     <p data-overlay-text></p>
                     <div class="gp-overlay-actions">
@@ -261,52 +246,52 @@
                 <button type="button" data-dir="right" aria-label="Шаг вправо">→</button>
               </div>
               <div class="gp-puzzle-controls-copy">
-                <p class="gp-controls-hint"><kbd>Стрелки</kbd> / <kbd>WASD</kbd> — шаг по комнате. Ошибка безопасна: стены просто не пускают, таймера нет.</p>
+                <p class="gp-controls-hint"><kbd>Стрелки</kbd> / <kbd>WASD</kbd> — шаг по комнате.</p>
                 <div class="gp-controls-buttons">
                   <button type="button" class="gp-btn" data-action="restart">Заново</button>
                 </div>
               </div>
             </div>
           </div>
-          <aside class="gp-side" aria-label="Разбор пары 3">
+          <aside class="gp-side" aria-label="Разбор головоломки">
             <div class="gp-side-block">
               <p class="gp-side-label">Что меняется</p>
               <div class="gp-puzzle-brief" data-version="bad">
-                <span class="gp-version-pill">A · инструкция перед уровнем</span>
+                <span class="gp-version-pill">Плохая реализация</span>
                 <ol class="gp-textwall">
-                  <li>Нажмите → или D, чтобы шагнуть вправо.</li>
-                  <li>Пройдите по коридору до светящейся плиты.</li>
-                  <li>Наступите на плиту — она откроет ворота.</li>
-                  <li>Если ворота закрыты, дальше пройти нельзя.</li>
-                  <li>После открытия ворот шагните вправо.</li>
+                  <li>Нажмите → или D и шагните вправо по нижнему ряду.</li>
+                  <li>Дойдите до светящейся плиты — она откроет ворота.</li>
+                  <li>После плиты шагните вправо один раз — к свободному столбцу.</li>
+                  <li>Поднимайтесь вверх по этому столбцу до верхнего ряда.</li>
+                  <li>В верхнем ряду поверните направо — к воротам.</li>
                   <li>Пройдите сквозь открытые ворота.</li>
-                  <li>Дойдите до портала в конце коридора.</li>
+                  <li>За воротами находится портал — войдите в него.</li>
                   <li>Если запутались — нажмите «Заново».</li>
                 </ol>
               </div>
               <div class="gp-puzzle-brief" data-version="good">
-                <span class="gp-version-pill">B · обучение уровнем</span>
-                <p class="gp-puzzle-brief-text">Никакой стены текста. Одна комната, одна возможная дорога. Стрелки на полу и свет плиты сами покажут правило.</p>
+                <span class="gp-version-pill">Хорошая реализация</span>
+                <p class="gp-puzzle-brief-text">Никакой стены текста. Одна комната, где можно ходить в четыре стороны. Стрелки на полу и свет плиты сами ведут к воротам.</p>
                 <p class="gp-puzzle-brief-sub">Попробуйте просто шагнуть вправо. Ошибка здесь ничего не ломает.</p>
               </div>
             </div>
             <blockquote class="gp-question"><span>Что спросить</span>«Когда вы поняли правило — до действия или после?»</blockquote>
             <p class="gp-conclusion"><span>Вывод</span>Обучение действием сильнее обучения текстом.</p>
-            <p class="gp-note">В A инструкция объясняет всё заранее. В B правило становится понятно в момент первого шага.</p>
+            <p class="gp-note">В плохой реализации инструкция объясняет всё заранее. В хорошей правило становится понятно в момент первого шага.</p>
           </aside>
         </div>
       </article>
 
-      <!-- ПАРА 4: HUD -->
+      <!-- HUD -->
       <article class="gp-panel" id="gp-panel-hud" role="tabpanel" aria-labelledby="gp-tab-hud" data-game="hud" data-mode="bad" hidden>
         <div class="gp-panel-top">
           <div>
-            <p class="gp-panel-kicker">Пара 04 · HUD</p>
+            <p class="gp-panel-kicker">HUD</p>
             <h2>«12 счётчиков» → «2 показателя»</h2>
           </div>
           <div class="gp-mode-switch" role="group" aria-label="Версия HUD">
-            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-hud-bad"><span>A</span> Плохая</button>
-            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-hud-good"><span>B</span> Хорошая</button>
+            <button type="button" data-mode="bad" aria-pressed="true" data-testid="mode-hud-bad">Плохая реализация</button>
+            <button type="button" data-mode="good" aria-pressed="false" data-testid="mode-hud-good">Хорошая реализация</button>
           </div>
         </div>
         <div class="gp-layout">
@@ -340,14 +325,14 @@
             </div>
             <div class="gp-stage" data-stage="hud">
               <div class="gp-live" aria-label="Ход игры">
-                <span class="gp-mode-chip" data-stat="mode-chip">A · 12 индикаторов</span>
+                <span class="gp-mode-chip" data-stat="mode-chip">12 индикаторов</span>
               </div>
               <div class="gp-canvas-wrap">
                 <canvas class="gp-canvas" id="gp-canvas-hud" width="960" height="480" tabindex="0" aria-label="Собери искры: управляйте Вокселем стрелками, WASD или кнопками направления и соберите пять искр за двадцать секунд." data-game-canvas="hud"></canvas>
                 <div class="gp-overlay" data-overlay hidden>
                   <div class="gp-overlay-card">
-                    <p class="gp-overlay-kicker" data-overlay-kicker>Пара 04 · A</p>
-                    <h3 data-overlay-title>Плохая версия</h3>
+                    <p class="gp-overlay-kicker" data-overlay-kicker>HUD</p>
+                    <h3 data-overlay-title>Плохая реализация</h3>
                     <p data-overlay-text></p>
                     <div class="gp-overlay-actions">
                       <button type="button" class="gp-btn gp-btn-primary" data-overlay-action="start" data-testid="start-hud">Запустить</button>
@@ -371,12 +356,12 @@
               </div>
             </div>
           </div>
-          <aside class="gp-side" aria-label="Разбор пары 4">
+          <aside class="gp-side" aria-label="Разбор HUD">
             <div class="gp-side-block">
               <p class="gp-side-label">Что меняется</p>
               <div class="gp-compare">
                 <div class="gp-compare-col" data-version="bad">
-                  <span class="gp-version-pill">A · антипример</span>
+                  <span class="gp-version-pill">Плохая реализация</span>
                   <ul>
                     <li>На экране <strong>12 индикаторов</strong>.</li>
                     <li>Цель и ресурс тонут среди уровня, опыта, ранга и удачи.</li>
@@ -384,7 +369,7 @@
                   </ul>
                 </div>
                 <div class="gp-compare-col" data-version="good">
-                  <span class="gp-version-pill">B · хорошая</span>
+                  <span class="gp-version-pill">Хорошая реализация</span>
                   <ul>
                     <li>Одна цель: <strong>собрать 5 искр</strong>.</li>
                     <li>Один ресурс: <strong>время</strong>.</li>
@@ -401,12 +386,6 @@
       </article>
     </div>
 
-    <section class="gp-takeaway" aria-labelledby="gp-takeaway-title">
-      <p class="gp-eyebrow">С чем уйти</p>
-      <h2 id="gp-takeaway-title">Плохое решение = нечестное / непонятное / неотзывчивое / перегруженное.</h2>
-      <p>Хорошее = читаемое, отзывчивое, с фокусом и обучением через действие.</p>
-      <p class="gp-takeaway-note">Сравнивайте не «идеи», а решения: что игрок чувствует в каждый момент — и что в демке за это отвечает.</p>
-    </section>
   </main>
 
   <footer class="site-footer">

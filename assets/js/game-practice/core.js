@@ -12,7 +12,7 @@ export const PAIRS = [
     number: "02",
     title: "Бегун",
     axis: "телеграф",
-    question: "Кого вы вините в A? А в B?",
+    question: "Кого вы вините в плохой версии? А в хорошей?",
     conclusion: "Телеграф — это уважение к игроку. Смерть должна быть понятной.",
   },
   {
@@ -44,8 +44,8 @@ export const PLATFORMER_LEVEL = {
   groundY: 392,
   startX: 72,
   speed: 215,
-  gravity: 1740,
-  jumpVelocity: -540,
+  gravity: 1250,
+  jumpVelocity: -660,
   playerWidth: 40,
   playerHeight: 70,
   finishX: 2570,
@@ -62,7 +62,7 @@ export const PLATFORMER_LEVEL = {
 }
 
 export const RUNNER = {
-  bad: { telegraph: 0.15, shadow: false, sound: false },
+  bad: { telegraph: 0.45, shadow: false, sound: false },
   good: { telegraph: 0.8, shadow: true, sound: true },
   width: 960,
   height: 480,
@@ -70,8 +70,8 @@ export const RUNNER = {
   screenX: 210,
   startX: 80,
   speed: 240,
-  gravity: 1740,
-  jumpVelocity: -540,
+  gravity: 1250,
+  jumpVelocity: -660,
   playerWidth: 40,
   playerHeight: 70,
   finishX: 2470,
@@ -89,24 +89,41 @@ export const RUNNER = {
 }
 
 export const PUZZLE = {
-  cols: 7,
-  rows: 4,
-  corridorRow: 2,
-  start: { x: 1, y: 2 },
-  plate: { x: 3, y: 2 },
-  gate: { x: 5, y: 2 },
-  portal: { x: 6, y: 2 },
+  cols: 8,
+  rows: 6,
+  cell: 68,
+  start: { x: 1, y: 4 },
+  plate: { x: 3, y: 4 },
+  gate: { x: 5, y: 1 },
+  portal: { x: 6, y: 1 },
+  // Выход в верхнем правом углу: сверху, справа и снизу — стены,
+  // слева — ворота. Обойти их можно только через плиту.
+  walls: [
+    [5, 2],
+    [6, 2],
+  ],
+  // Подсказки на полу для версии B: от старта к плите, затем к воротам.
+  arrows: [
+    { x: 1, y: 4, dir: "right" },
+    { x: 2, y: 4, dir: "right" },
+    { x: 3, y: 4, dir: "right" },
+    { x: 4, y: 4, dir: "up" },
+    { x: 4, y: 3, dir: "up" },
+    { x: 4, y: 2, dir: "up" },
+    { x: 4, y: 1, dir: "right" },
+    { x: 5, y: 1, dir: "right", onlyWhenOpen: true },
+  ],
 }
 
 // Восемь строк — намеренно длинная инструкция для версии A.
 export const PUZZLE_INSTRUCTIONS = [
-  "Нажмите → или D, чтобы шагнуть вправо.",
-  "Пройдите по коридору до светящейся плиты.",
-  "Наступите на плиту — она откроет ворота.",
-  "Если ворота закрыты, дальше пройти нельзя.",
-  "После открытия ворот шагните вправо.",
+  "Нажмите → или D и шагните вправо по нижнему ряду.",
+  "Дойдите до светящейся плиты — она откроет ворота.",
+  "После плиты шагните вправо один раз — к свободному столбцу.",
+  "Поднимайтесь вверх по этому столбцу до верхнего ряда.",
+  "В верхнем ряду поверните направо — к воротам.",
   "Пройдите сквозь открытые ворота.",
-  "Дойдите до портала в конце коридора.",
+  "За воротами находится портал — войдите в него.",
   "Если запутались — нажмите «Заново».",
 ]
 
@@ -153,6 +170,12 @@ export function formatTime(seconds) {
 
 export function platformAt(levelX) {
   return PLATFORMER_LEVEL.segments.find((segment) => levelX >= segment.x && levelX <= segment.x + segment.w) || null
+}
+
+export function isPuzzleWall(x, y) {
+  // Внешняя рамка: x=0 и x=cols-1, y=0 и y=rows-1; внутри — свободные клетки.
+  if (x <= 0 || x >= PUZZLE.cols - 1 || y <= 0 || y >= PUZZLE.rows - 1) return true
+  return PUZZLE.walls.some(([wx, wy]) => wx === x && wy === y)
 }
 
 export function runnerTelegraph(mode) {
