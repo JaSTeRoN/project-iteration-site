@@ -81,6 +81,22 @@
   box-shadow: 0 16px 36px rgba(7, 27, 62, 0.12);
 }
 
+.apps-section-other {
+  border-color: rgba(218, 160, 68, 0.42);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(255, 220, 155, 0.38), transparent 42%),
+    rgba(255, 250, 240, 0.97);
+}
+
+.apps-section-other .apps-section-count {
+  background: #ffedcc;
+  color: #805009;
+}
+
+.apps-section-other .apps-chevron {
+  border-color: #b77b16;
+}
+
 .apps-section-summary,
 .apps-theme-summary {
   display: flex;

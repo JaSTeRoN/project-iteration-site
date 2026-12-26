@@ -1,0 +1,499 @@
+export const QUESTION_TIME_MS = 60_000
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 12
+export const VALUES = [100, 200, 300, 400, 500]
+
+export const CATEGORIES = [
+  { id: "newyear", title: "Новогодняя тематика", short: "Новый год", icon: "🎄", tone: "newyear" },
+  { id: "games", title: "Видеоигры", short: "Видеоигры", icon: "🎮", tone: "games" },
+  { id: "algorithms", title: "Процедурные алгоритмы", short: "Алгоритмы", icon: "🧩", tone: "algorithms" },
+  { id: "lectures", title: "Материал лекций", short: "Лекции", icon: "🎓", tone: "lectures" },
+]
+
+export const QUESTIONS = [
+  // ── Новогодняя тематика ───────────────────────────────────────────────
+  {
+    id: "newyear-100",
+    category: "newyear",
+    value: 100,
+    question: "Как зовут внучку Деда Мороза?",
+    options: ["Снегурочка", "Снежная Королева", "Василиса Премудрая", "Ёлочка"],
+    correct: 0,
+    explanation: "Снегурочка — главная помощница Деда Мороза на новогоднем празднике.",
+  },
+  {
+    id: "newyear-200",
+    category: "newyear",
+    value: 200,
+    question: "Какой Воксель держит подарок?",
+    options: ["Воксель с подарком", "Воксель с геймпадом", "Воксель у доски", "Воксель-шут"],
+    optionMedia: [
+      "assets/brand/voxel/gift_heart.webp",
+      "assets/brand/voxel/gaming_controller.webp",
+      "assets/brand/voxel/whiteboard_lesson.webp",
+      "assets/brand/voxel/jester.webp",
+    ],
+    correct: 0,
+    explanation: "Подарок с сердечком — самый новогодний выбор. Остальные Воксели тоже готовы к празднику, но с другими атрибутами.",
+  },
+  {
+    id: "newyear-300",
+    category: "newyear",
+    value: 300,
+    question: "Какая новогодняя мелодия звучит?",
+    options: ["В лесу родилась ёлочка", "Jingle Bells", "Let It Snow", "Марш Радецкого"],
+    correct: 1,
+    explanation: "Это «Jingle Bells» — одна из самых узнаваемых новогодних мелодий.",
+    media: { type: "audio", melody: "jingle-bells", caption: "Нажмите «Послушать»" },
+  },
+  {
+    id: "newyear-400",
+    category: "newyear",
+    value: 400,
+    question: "Какого числа в России отмечают Старый Новый год?",
+    options: ["1 января", "7 января", "13 января", "14 января"],
+    correct: 3,
+    explanation: "Старый Новый год наступает в ночь с 13 на 14 января.",
+  },
+  {
+    id: "newyear-500",
+    category: "newyear",
+    value: 500,
+    question: "Где находится вотчина Деда Мороза в России?",
+    options: ["Великий Устюг", "Кострома", "Москва", "Санкт-Петербург"],
+    correct: 0,
+    explanation: "Резиденция Деда Мороза находится в Великом Устюге Вологодской области.",
+  },
+
+  // ── Видеоигры ─────────────────────────────────────────────────────────
+  {
+    id: "games-100",
+    category: "games",
+    value: 100,
+    question: "Как зовут главного героя серии The Legend of Zelda?",
+    options: ["Марио", "Линк", "Соник", "Кратос"],
+    correct: 1,
+    explanation: "Главный герой The Legend of Zelda — Линк, воин в зелёной тунике.",
+  },
+  {
+    id: "games-200",
+    category: "games",
+    value: 200,
+    question: "Что Воксель держит в руках?",
+    options: ["Книгу", "Кисть", "Геймпад", "Микрофон"],
+    correct: 2,
+    explanation: "Воксель держит геймпад — без него не поиграть в любимые игры.",
+    media: {
+      type: "image",
+      src: "assets/brand/voxel/gaming_controller.webp",
+      alt: "Воксель с геймпадом",
+      caption: "Игровой Воксель",
+    },
+  },
+  {
+    id: "games-300",
+    category: "games",
+    value: 300,
+    question: "В какой игре строят и выживают в мире кубических блоков?",
+    options: ["Minecraft", "Fortnite", "Roblox", "Terraria"],
+    correct: 0,
+    explanation: "Minecraft — игра про строительство и выживание в мире из блоков.",
+  },
+  {
+    id: "games-400",
+    category: "games",
+    value: 400,
+    question: "Что означает слово «респавн»?",
+    options: ["Сохранение игры", "Возрождение персонажа после поражения", "Переход на следующий уровень", "Смена управления"],
+    correct: 1,
+    explanation: "Respawn — это возрождение персонажа после поражения или смерти.",
+  },
+  {
+    id: "games-500",
+    category: "games",
+    value: 500,
+    question: "Какую игру придумал Алексей Пажитнов?",
+    options: ["Змейка", "Pong", "Тетрис", "Марио"],
+    correct: 2,
+    explanation: "Алексей Пажитнов придумал «Тетрис» в 1984 году.",
+  },
+
+  // ── Процедурные алгоритмы ─────────────────────────────────────────────
+  {
+    id: "algorithms-100",
+    category: "algorithms",
+    value: 100,
+    question: "Что такое seed (сид) в процедурной генерации?",
+    options: ["Название алгоритма", "Начальное значение для генератора", "Размер экрана", "Готовый спрайт"],
+    correct: 1,
+    explanation: "Сид — начальное значение генератора: одинаковый сид даёт одинаковый результат.",
+  },
+  {
+    id: "algorithms-200",
+    category: "algorithms",
+    value: 200,
+    question: "Какую диаграмму показывает Воксель?",
+    options: ["Диаграмма Вороного", "Шум Перлина", "Diamond-Square", "Игра «Жизнь»"],
+    correct: 0,
+    explanation: "На карточке подписано Voronoi — это диаграмма Вороного.",
+    media: {
+      type: "image",
+      src: "assets/brand/voxel/voronoi_card.webp",
+      alt: "Воксель держит карточку с диаграммой Вороного",
+      caption: "Карточка алгоритма",
+    },
+  },
+  {
+    id: "algorithms-300",
+    category: "algorithms",
+    value: 300,
+    question: "Какой шум используют для плавного рельефа и текстур?",
+    options: ["Бинарный поиск", "Шум Перлина", "Быстрая сортировка", "Алгоритм Дейкстры"],
+    correct: 1,
+    explanation: "Шум Перлина — плавный псевдослучайный шум для рельефа, облаков и текстур.",
+  },
+  {
+    id: "algorithms-400",
+    category: "algorithms",
+    value: 400,
+    question: "В каком клеточном автомате клетка рождается при трёх соседях?",
+    options: ["Шум Перлина", "Диаграмма Вороного", "Игра «Жизнь»", "Diamond-Square"],
+    correct: 2,
+    explanation: "В игре «Жизнь» клетка рождается при 3 соседях и выживает при 2–3.",
+  },
+  {
+    id: "algorithms-500",
+    category: "algorithms",
+    value: 500,
+    question: "Какой алгоритм рекурсивно делит квадрат и строит рельеф по четырём углам?",
+    options: ["Diamond-Square", "Игра «Жизнь»", "Шум Перлина", "Rogue"],
+    correct: 0,
+    explanation: "Diamond-Square рекурсивно делит квадрат, усредняя значения в углах и центре.",
+  },
+
+  // ── Материал лекций ───────────────────────────────────────────────────
+  {
+    id: "lectures-100",
+    category: "lectures",
+    value: 100,
+    question: "Как зовут маскота курса «Итерация-8»?",
+    options: ["Пиксель", "Воксель", "Спрайт", "Шейдер"],
+    correct: 1,
+    explanation: "Воксель — синий персонаж-маскот курса, он встречает гостей на главной.",
+  },
+  {
+    id: "lectures-200",
+    category: "lectures",
+    value: 200,
+    question: "Что такое телеграф в геймдизайне?",
+    options: ["Быстрая отправка сообщений", "Полоса здоровья", "Заранее заметный сигнал о событии", "Сохранение прогресса"],
+    correct: 2,
+    explanation: "Телеграф — заранее заметный сигнал, который помогает игроку предвидеть событие.",
+  },
+  {
+    id: "lectures-300",
+    category: "lectures",
+    value: 300,
+    question: "Что Воксель делает на картинке?",
+    options: ["Объясняет материал у доски", "Играет в футбол", "Готовит ужин", "Спит"],
+    correct: 0,
+    explanation: "Воксель у доски объясняет материал — классика учебных будней.",
+    media: {
+      type: "image",
+      src: "assets/brand/voxel/whiteboard_lesson.webp",
+      alt: "Воксель объясняет материал у белой доски",
+      caption: "Урок с Вокселем",
+    },
+  },
+  {
+    id: "lectures-400",
+    category: "lectures",
+    value: 400,
+    question: "Что такое процедурная генерация?",
+    options: ["Отрисовка готовых спрайтов вручную", "Сжатие звука", "Создание контента алгоритмом", "Проверка домашних заданий"],
+    correct: 2,
+    explanation: "Процедурная генерация создаёт контент алгоритмически: уровни, текстуры, звук, сюжеты.",
+  },
+  {
+    id: "lectures-500",
+    category: "lectures",
+    value: 500,
+    question: "Какой приём помогает игроку понять правило без стены текста?",
+    options: ["Обучение действием", "Больше счётчиков на экране", "Случайная смерть", "Задержка прыжка"],
+    correct: 0,
+    explanation: "В хорошей реализации правило понятно из действия; стена текста — антипример.",
+  },
+]
+
+export const QUESTION_MAP = new Map(QUESTIONS.map((question) => [question.id, question]))
+export const TOTAL_QUESTIONS = QUESTIONS.length
+
+export const MELODIES = {
+  "jingle-bells": [
+    ["E4", 1], ["E4", 1], ["E4", 2],
+    ["E4", 1], ["E4", 1], ["E4", 2],
+    ["E4", 1], ["G4", 1], ["C4", 1.5], ["D4", 0.5], ["E4", 4],
+    ["F4", 1], ["F4", 1], ["F4", 1.5], ["F4", 0.5], ["F4", 1], ["E4", 1], ["E4", 1], ["E4", 0.5], ["E4", 0.5],
+    ["E4", 1], ["D4", 1], ["D4", 1], ["E4", 1], ["D4", 2], ["G4", 2],
+  ],
+}
+
+const NOTE_INDEX = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+
+export function noteFrequency(note, octaveShift = 0) {
+  const match = /^([A-G])(#|b)?(\d)$/.exec(String(note))
+  if (!match) return 440
+  const accidental = match[2] === "#" ? 1 : match[2] === "b" ? -1 : 0
+  const semitone = NOTE_INDEX[match[1]] + accidental
+  const octave = Number(match[3]) + octaveShift
+  const midi = (octave + 1) * 12 + semitone
+  return 440 * 2 ** ((midi - 69) / 12)
+}
+
+export function normalizeName(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 24)
+}
+
+export function uniquePlayerName(name, players, ownId = "") {
+  const base = normalizeName(name) || "Игрок"
+  const taken = new Set(players.filter((player) => player.id !== ownId).map((player) => player.name))
+  if (!taken.has(base)) return base
+  let suffix = 2
+  while (taken.has(`${base} ${suffix}`)) suffix += 1
+  return `${base} ${suffix}`
+}
+
+export function getQuestion(id) {
+  return QUESTION_MAP.get(id) || null
+}
+
+export function getCategory(id) {
+  return CATEGORIES.find((category) => category.id === id) || null
+}
+
+export function createInitialState({ room, hostId, hostName, now = Date.now() }) {
+  const name = normalizeName(hostName) || "Ведущий"
+  return {
+    v: 1,
+    room,
+    createdAt: now,
+    updatedAt: now,
+    hostId,
+    phase: "lobby",
+    players: [{ id: hostId, name, score: 0, joinedAt: now }],
+    turnIndex: 0,
+    closed: [],
+    current: null,
+    last: null,
+    round: 1,
+  }
+}
+
+export function turnPlayer(state) {
+  if (!state?.players?.length) return null
+  const index = ((state.turnIndex % state.players.length) + state.players.length) % state.players.length
+  return state.players[index] || null
+}
+
+export function remainingQuestions(state) {
+  return Math.max(0, TOTAL_QUESTIONS - (state?.closed?.length || 0))
+}
+
+export function addPlayer(state, { playerId, name, now = Date.now() }) {
+  if (!state || state.phase === "finished" || !playerId) return state
+  if (state.players.some((player) => player.id === playerId)) return state
+  if (state.players.length >= MAX_PLAYERS) return state
+  const player = {
+    id: playerId,
+    name: uniquePlayerName(name, state.players),
+    score: 0,
+    joinedAt: now,
+  }
+  return { ...state, players: [...state.players, player], updatedAt: now }
+}
+
+export function startGame(state, { now = Date.now(), hostId = "" } = {}) {
+  if (!state || state.phase !== "lobby" || state.players.length < MIN_PLAYERS) return state
+  if (hostId && state.hostId !== hostId) return state
+  return {
+    ...state,
+    phase: "board",
+    turnIndex: 0,
+    closed: [],
+    current: null,
+    last: null,
+    updatedAt: now,
+  }
+}
+
+export function selectQuestion(state, { playerId, qid, now = Date.now() }) {
+  if (!state || state.phase !== "board" || !playerId) return state
+  const player = turnPlayer(state)
+  if (!player || player.id !== playerId) return state
+  const question = getQuestion(qid)
+  if (!question || state.closed.includes(qid)) return state
+  return {
+    ...state,
+    phase: "question",
+    current: {
+      qid,
+      playerId,
+      startedAt: now,
+      deadlineAt: now + QUESTION_TIME_MS,
+    },
+    updatedAt: now,
+  }
+}
+
+function finishCurrentQuestion(state, { choice, now }) {
+  const current = state?.current
+  const question = current ? getQuestion(current.qid) : null
+  if (!question) return state
+  const correct = choice !== null && choice === question.correct
+  const gained = correct ? question.value : 0
+  const closed = state.closed.includes(question.id) ? state.closed : [...state.closed, question.id]
+  const players = state.players.map((player) =>
+    player.id === current.playerId ? { ...player, score: player.score + gained } : player,
+  )
+  const result = {
+    qid: question.id,
+    playerId: current.playerId,
+    choice,
+    correct,
+    gained,
+    correctIndex: question.correct,
+    timedOut: choice === null,
+    answeredAt: now,
+  }
+  if (closed.length >= TOTAL_QUESTIONS) {
+    return {
+      ...state,
+      players,
+      closed,
+      phase: "finished",
+      current: null,
+      last: result,
+      updatedAt: now,
+    }
+  }
+  return {
+    ...state,
+    players,
+    closed,
+    phase: "reveal",
+    current: {
+      ...current,
+      chosen: choice,
+      correct,
+      gained,
+      answeredAt: now,
+      timedOut: choice === null,
+    },
+    updatedAt: now,
+  }
+}
+
+export function answerQuestion(state, { playerId, qid, choice, now = Date.now() }) {
+  if (!state || state.phase !== "question" || !state.current) return state
+  if (state.current.playerId !== playerId || state.current.qid !== qid) return state
+  if (!Number.isInteger(choice) || choice < 0 || choice > 3) return state
+  const question = getQuestion(qid)
+  if (!question || state.closed.includes(qid)) return state
+  return finishCurrentQuestion(state, { choice, now })
+}
+
+export function timeoutQuestion(state, { now = Date.now() } = {}) {
+  if (!state || state.phase !== "question" || !state.current) return state
+  return finishCurrentQuestion(state, { choice: null, now })
+}
+
+export function nextTurn(state, { now = Date.now() } = {}) {
+  if (!state || state.phase !== "reveal" || !state.players.length) return state
+  return {
+    ...state,
+    phase: "board",
+    turnIndex: (state.turnIndex + 1) % state.players.length,
+    current: null,
+    updatedAt: now,
+  }
+}
+
+export function restartGame(state, { now = Date.now() } = {}) {
+  if (!state || state.phase !== "finished") return state
+  return {
+    ...state,
+    phase: "board",
+    players: state.players.map((player) => ({ ...player, score: 0 })),
+    turnIndex: 0,
+    closed: [],
+    current: null,
+    last: null,
+    round: (state.round || 1) + 1,
+    updatedAt: now,
+  }
+}
+
+export function getStandings(players) {
+  const sorted = [...(players || [])].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt
+    return a.name.localeCompare(b.name, "ru")
+  })
+  let previousScore = null
+  let place = 0
+  return sorted.map((player, index) => {
+    if (player.score !== previousScore) {
+      place = index + 1
+      previousScore = player.score
+    }
+    return { ...player, place }
+  })
+}
+
+export function getOutcome(players) {
+  const standings = getStandings(players)
+  const winners = standings.filter((player) => player.place === 1)
+  const prizeWinners = standings.filter((player) => player.place <= 3)
+  return { standings, winners, prizeWinners, topScore: standings[0]?.score ?? 0 }
+}
+
+export function isValidState(state) {
+  if (!state || typeof state !== "object" || state.v !== 1) return false
+  if (typeof state.room !== "string" || !state.room) return false
+  if (!["lobby", "board", "question", "reveal", "finished"].includes(state.phase)) return false
+  if (!Array.isArray(state.players) || state.players.length > MAX_PLAYERS) return false
+  if (typeof state.hostId !== "string" || !state.players.some((player) => player.id === state.hostId)) return false
+  for (const player of state.players) {
+    if (!player || typeof player.id !== "string" || typeof player.name !== "string") return false
+    if (!Number.isFinite(player.score) || player.score < 0) return false
+  }
+  if (!Array.isArray(state.closed) || state.closed.some((id) => !QUESTION_MAP.has(id))) return false
+  if (!Number.isInteger(state.turnIndex) || state.turnIndex < 0) return false
+  if (state.current) {
+    if (typeof state.current.qid !== "string" || !QUESTION_MAP.has(state.current.qid)) return false
+    if (typeof state.current.playerId !== "string") return false
+    if (!Number.isFinite(state.current.deadlineAt)) return false
+  }
+  return true
+}
+
+export function roomFromSearch(search) {
+  const params = new URLSearchParams(search || "")
+  const raw = String(params.get("room") || "").trim().toLowerCase()
+  const room = /^[a-z0-9][a-z0-9-]{1,31}$/.test(raw) ? raw : ""
+  return { room, isHost: params.get("host") === "1" }
+}
+
+export function generateRoomCode(random = Math.random) {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+  let code = ""
+  for (let index = 0; index < 6; index += 1) code += alphabet[Math.floor(random() * alphabet.length)]
+  return code
+}
+
+export function formatScore(score) {
+  return Number.isFinite(Number(score)) ? String(Number(score)) : "0"
+}
