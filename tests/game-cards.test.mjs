@@ -24,19 +24,25 @@ import {
   shuffle,
 } from "../assets/js/game-cards/core.js"
 
-test("колоды содержат по 8 карточек, а практика — полный текст с тремя ограничениями", () => {
-  assert.equal(PRACTICE_CARDS.length, 8)
-  assert.equal(GENRES.length, 8)
-  assert.equal(LIMITATIONS.length, 8)
-  assert.equal(THEMES.length, 8)
+test("колоды содержат по 16 карточек, а практика — полный текст с тремя ограничениями", () => {
+  assert.equal(PRACTICE_CARDS.length, 16)
+  assert.equal(GENRES.length, 16)
+  assert.equal(LIMITATIONS.length, 16)
+  assert.equal(THEMES.length, 16)
   assert.equal(CARD_TYPES.length, 4)
   for (const type of CARD_TYPES) {
-    assert.equal(CARD_DECKS[type].length, 8)
-    assert.equal(new Set(CARD_DECKS[type].map((card) => card.id)).size, 8)
+    assert.equal(CARD_DECKS[type].length, 16)
+    assert.equal(new Set(CARD_DECKS[type].map((card) => card.id)).size, 16)
     assert.deepEqual(
       CARD_DECKS[type].map((card) => card.number),
-      [1, 2, 3, 4, 5, 6, 7, 8],
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
     )
+  }
+  for (const card of PRACTICE_CARDS) {
+    assert.equal(card.restrictions.length, 3, `${card.title}: три ограничения`)
+    assert.deepEqual(card.restrictions.map((item) => item.key), ["а", "б", "в"], `${card.title}: ключи ограничений`)
+    assert.ok(card.restrictions.every((item) => item.text.trim().length > 0), `${card.title}: пустое ограничение`)
+    assert.ok(card.loop.trim().length > 0 && card.feeling.trim().length > 0 && card.observe.trim().length > 0, `${card.title}: пустое поле`)
   }
   assert.equal(PRACTICE_CARDS[0].title, "Крестики-нолики")
   assert.equal(PRACTICE_CARDS[0].restrictions.length, 3)
@@ -51,6 +57,11 @@ test("колоды содержат по 8 карточек, а практика
   assert.equal(LIMITATIONS[4].title, "Не останавливайся!")
   assert.equal(THEMES[4].title, "Подземелье")
   assert.equal(THEMES[7].title, "Постапокалипсис")
+  assert.equal(PRACTICE_CARDS[8].title, "Flappy Bird")
+  assert.equal(PRACTICE_CARDS[15].title, "Текстовый квест")
+  assert.equal(GENRES[15].title, "Песочница")
+  assert.equal(LIMITATIONS[15].title, "Только звук")
+  assert.equal(THEMES[15].title, "Киберпанк")
 })
 
 test("перемешивание колоды детерминировано для комнаты", () => {
@@ -69,42 +80,42 @@ test("перемешивание колоды детерминировано д�
   assert.notEqual(generateRoomCode(mulberry32(1)), generateRoomCode(mulberry32(2)))
 })
 
-test("на пять мест все четыре колоды распределяются без повторов", () => {
-  const room = "class-5"
-  for (let seat = 0; seat < 8; seat += 1) {
+test("на шестнадцать мест все четыре колоды распределяются без повторов", () => {
+  const room = "class-16"
+  for (let seat = 0; seat < 16; seat += 1) {
     for (const type of CARD_TYPES) {
-      assert.equal(new Set(Array.from({ length: 8 }, (_, index) => baseCardIndex(type, index))).size, 8)
+      assert.equal(new Set(Array.from({ length: 16 }, (_, index) => baseCardIndex(type, index))).size, 16)
     }
   }
-  const picks = Array.from({ length: 5 }, (_, seat) => pickInitialCards(room, seat, {}))
+  const picks = Array.from({ length: 16 }, (_, seat) => pickInitialCards(room, seat, {}))
   for (const type of CARD_TYPES) {
-    assert.equal(new Set(picks.map((cards) => cards[type])).size, 5, `${type}: пять разных карточек`)
+    assert.equal(new Set(picks.map((cards) => cards[type])).size, 16, `${type}: шестнадцать разных карточек`)
   }
-  // И все пять наборов проходят проверку данных.
+  // И все шестнадцать наборов проходят проверку данных.
   for (const cards of picks) assert.equal(isValidCards(cards), true)
 })
 
-test("первые восемь участников получают разные карточки практики; девятый — вынужденный повтор", () => {
-  const room = "class-8"
-  const picks = Array.from({ length: 8 }, (_, seat) => pickInitialCards(room, seat, {}))
-  assert.equal(new Set(picks.map((cards) => cards.practice)).size, 8)
+test("первые шестнадцать участников получают разные карточки практики; семнадцатый — вынужденный повтор", () => {
+  const room = "class-16"
+  const picks = Array.from({ length: 16 }, (_, seat) => pickInitialCards(room, seat, {}))
+  assert.equal(new Set(picks.map((cards) => cards.practice)).size, 16)
   const used = {
     practice: new Set(picks.map((cards) => cards.practice)),
     genre: new Set(picks.map((cards) => cards.genre)),
     limitation: new Set(picks.map((cards) => cards.limitation)),
     theme: new Set(picks.map((cards) => cards.theme)),
   }
-  const ninth = pickInitialCards(room, 8, used)
-  assert.equal(used.practice.has(ninth.practice), true)
-  assert.equal(isValidCards(ninth), true)
+  const seventeenth = pickInitialCards(room, 16, used)
+  assert.equal(used.practice.has(seventeenth.practice), true)
+  assert.equal(isValidCards(seventeenth), true)
 })
 
 test("новая карточка практики выбирается только из свободных", () => {
   const room = "swap-room"
   const deck = decksForRoom(room).practice
   const current = deck[0]
-  const used = new Set(deck.slice(1, 7))
-  const free = new Set([deck[7]])
+  const used = new Set(deck.slice(1, 15))
+  const free = new Set([deck[15]])
   for (let index = 0; index < 20; index += 1) {
     const replacement = chooseReplacement({
       roomCode: room,
@@ -116,7 +127,7 @@ test("новая карточка практики выбирается толь
     })
     assert.equal(free.has(replacement), true)
   }
-  // Если все семь других заняты — свободной замены нет, это защищает уникальность.
+  // Если все остальные заняты — свободной замены нет, это защищает уникальность.
   const allUsed = new Set(deck.filter((id) => id !== current))
   assert.equal(
     chooseReplacement({ roomCode: room, type: "practice", currentId: current, used: allUsed, allowUsed: false }),
@@ -162,8 +173,8 @@ test("коды комнат нормализуются, а комната по �
 })
 
 test("утилиты карточек: номер, поиск и валидация", () => {
-  assert.equal(cardNumber(1), "01 / 08")
-  assert.equal(cardNumber(8), "08 / 08")
+  assert.equal(cardNumber(1), "01 / 16")
+  assert.equal(cardNumber(16), "16 / 16")
   assert.equal(cardById("theme", "school").title, "Школа")
   assert.equal(cardById("theme", "nope"), null)
   assert.equal(
